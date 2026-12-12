@@ -19,7 +19,7 @@
     --cw: 100px;   /* set precisely by layout() from the board's real size */
     --ar: 1.4;
     --ch: calc(var(--cw) * var(--ar));
-    --off: calc(var(--cw) * 0.17);
+    --off: calc(var(--cw) * 0.16);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
   html,body{position:fixed;inset:0;width:100%;overscroll-behavior:none;-webkit-touch-callout:none;margin:0;height:100%;background:#0e3a16;overflow:hidden;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;touch-action:none}
@@ -34,7 +34,7 @@
   #bar button:disabled{color:#666}
   #bar .sep{color:#555}
   #board{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}
-  .grid{display:grid;grid-template-columns:repeat(var(--cols),calc(var(--cw) + 2*var(--off)));gap:calc(var(--cw)*0.12);justify-content:center}
+  .grid{display:grid;grid-template-columns:repeat(var(--cols),calc(var(--cw) + 2*var(--off)));gap:calc(var(--cw)*0.17) calc(var(--cw)*0.44);justify-content:center}
   .top{margin-bottom:calc(var(--cw)*0.2)}
   .slot{width:calc(var(--cw) + 2*var(--off));height:var(--ch);position:relative;display:flex;justify-content:flex-start}
   .ph{position:absolute;left:0;top:0;width:var(--cw);height:var(--ch);border-radius:calc(var(--cw)*0.07);
@@ -56,7 +56,7 @@
   .card.snap{transition:transform .15s}
   .card.hint{outline:3px solid #ffe066}
   .card svg{display:block;fill:currentColor}
-  .idx{position:absolute;left:0;top:calc(var(--cw)*0.035);width:calc(var(--cw)*0.17);text-align:center;line-height:1;pointer-events:none}
+  .idx{position:absolute;left:0;top:calc(var(--cw)*0.035);width:calc(var(--cw)*0.16);text-align:center;line-height:1;pointer-events:none}
   .idx b{display:block;font-size:calc(var(--cw)*0.15);font-weight:700;letter-spacing:-0.06em}
   .idx svg{width:calc(var(--cw)*0.12);height:calc(var(--cw)*0.12);margin:calc(var(--cw)*0.02) auto 0}
   .idx.br{left:auto;top:auto;right:0;bottom:calc(var(--cw)*0.035);transform:rotate(180deg)}
@@ -535,10 +535,10 @@ document.getElementById('rules').onclick=()=>showMsg('La Belle Lucie',
 // layout follows the device: 6 columns in landscape, 5 in portrait; re-flows on rotation / resize
 function layout(){
   const c=(innerWidth/innerHeight<1)?5:6, rows=1+Math.ceil(NFAN/c), root=document.documentElement.style;
-  const ar=opts.deck==='knoll'?1.45:1.4, bd=document.getElementById('board');
+  const ar=opts.deck==='knoll'?1.44:1.4, bd=document.getElementById('board');
   const availW=bd.clientWidth-28, availH=bd.clientHeight-8;
-  const needH=rows*ar+0.2+0.12*(rows-2);                 // board height in card widths (rows + gaps)
-  const cw=Math.max(40,Math.min(availW/(1.34*c+0.12*(c-1)), availH/needH));   // fan = 1.34 card widths; column gap = row gap = 0.12
+  const needH=rows*ar+0.2+0.17*(rows-2);                 // board height in card widths (rows + gaps)
+  const cw=Math.max(40,Math.min(availW/(1.32*c+0.44*(c-1)), availH/needH));   // fan = 1.34 card widths; column gap 0.44, row gap 0.17
   root.setProperty('--cols',c); root.setProperty('--cw',cw.toFixed(1)+'px');
   if(c!==cols){ cols=c; if(S && !dealing && !drag) render(); }
 }

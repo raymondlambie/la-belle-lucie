@@ -129,7 +129,7 @@ const isRed  = id => { const s=suitOf(id); return s===1||s===2; };
 
 let S;                 // game state
 let hist=[], redo=[];  // JSON snapshots
-let opts={autoFound:true,dealSpeed:3,moveSpeed:3,deck:'knoll'};
+let opts={autoFound:true,moveStack:false,dealSpeed:3,moveSpeed:3,deck:'knoll'};
 const fac=v=>[2.2,1.5,1,0.5,0.12][Math.min(5,Math.max(1,v|0))-1];
 try{ Object.assign(opts, JSON.parse(localStorage.getItem('lbl-opts')||'{}')); }catch(e){}
 const CODE=['S','H','D','C'];
@@ -209,12 +209,12 @@ function newGame(){
     const g=[[0,1],[2,1],[3,1],[1,1],[0,11],[1,11],[3,12],[2,12],[1,13],[0,13],[1,10],[0,9],[2,8],[3,7],[1,6],[0,5],[2,3],[3,2]];
     S.fans=g.map(([su,r])=>[su*13+r-1]);
   }
-  if(location.hash==='#long'){ // debug: some very long fans
+  if(location.hash==='#long'||location.hash==='#stack'){ // debug: some very long fans
     const all=S.fans.flat(); S.fans=S.fans.map(()=>[]); const L=[7,0,0,0,0,11,0,0,0,0,0,9,5]; let k=0;
     L.forEach((n,i)=>{ for(let m=0;m<n&&k<all.length;m++) S.fans[i].push(all[k++]); });
-    for(let i=0;k<all.length;i=(i+1)%S.fans.length) if(S.fans[i].length<3 && !L[i]) S.fans[i].push(all[k++]);
+    for(let i=0;k<all.length;i=(i+1)%S.fans.length) if(location.hash==='#stack'?(i<13&&L[i]):(S.fans[i].length<3 && !L[i])) S.fans[i].push(all[k++]);
   }
-  S.dealt=S.fans.map(f=>location.hash==='#long'?Math.min(3,f.length):f.length);
+  S.dealt=S.fans.map(f=>location.hash==='#long'||location.hash==='#stack'?Math.min(3,f.length):f.length);
   hist=[]; redo=[]; elapsed=0; startTime=0; timerOn=false; won=false; recorded=false;
   hideMsg(); dealAnim(()=>runAuto(afterMove));
 }
@@ -480,6 +480,7 @@ function render(empty){
       c.dataset.k='t'; c.dataset.i=i;
       if(j===p.length-1) c.addEventListener('pointerdown',onDown);
       else if(drawMode) c.addEventListener('click',()=>{ if(!dealing) doDraw(i,j); });
+      else if(opts.moveStack) c.addEventListener('pointerdown',onDown);
       ts.appendChild(c);
     });
     ts.dataset.k='t'; ts.dataset.i=i;
@@ -503,7 +504,9 @@ function onDown(e){
   if(won||dealing) return;
   const el=e.currentTarget; const fi=+el.dataset.i;
   const r=el.getBoundingClientRect();
-  drag={el,fi,id:+el.dataset.id,sx:e.clientX,sy:e.clientY,ox:r.left,oy:r.top,moved:false,pid:e.pointerId};
+  const isTop=el.classList.contains('top-card');
+  const group=isTop?null:[...el.parentElement.querySelectorAll('.card')];
+  drag={el,fi,id:+el.dataset.id,group,sx:e.clientX,sy:e.clientY,ox:r.left,oy:r.top,moved:false,pid:e.pointerId};
   el.setPointerCapture(e.pointerId);
   el.addEventListener('pointermove',onMove);
   el.addEventListener('pointerup',onUp);
@@ -513,13 +516,13 @@ function onMove(e){
   if(!drag) return;
   const dx=e.clientX-drag.sx, dy=e.clientY-drag.sy;
   if(!drag.moved && Math.hypot(dx,dy)<6) return;
-  if(!drag.moved){ drag.moved=true; drag.el.classList.add('drag'); markTargets(true); }
-  drag.el.style.transform=`translate(${dx}px,${dy}px)`;
+  if(!drag.moved){ drag.moved=true; (drag.group||[drag.el]).forEach(n=>n.classList.add('drag')); markTargets(true); }
+  (drag.group||[drag.el]).forEach(n=>n.style.transform=`translate(${dx}px,${dy}px)`);
 }
 function targetAt(x,y){
-  const el=drag.el; el.style.visibility='hidden';
+  const els=drag.group||[drag.el]; els.forEach(n=>n.style.visibility='hidden');
   let u=document.elementFromPoint(x,y);
-  el.style.visibility='';
+  els.forEach(n=>n.style.visibility='');
   // fall back to nearest valid slot by card centre if finger is slightly off
   let t=null;
   while(u && u!==document.body){
@@ -535,6 +538,13 @@ function onUp(e){
   d.el.removeEventListener('pointerup',onUp);
   d.el.removeEventListener('pointercancel',onUp);
   markTargets(false);
+  if(d.group){
+    const done=()=>{ d.group.forEach(n=>{n.classList.remove('drag'); n.classList.add('snap'); n.style.transform='';}); setTimeout(()=>d.group.forEach(n=>n.classList.remove('snap')),200); };
+    if(!d.moved) return;
+    drag=d; const t=targetAt(e.clientX,e.clientY); drag=null;
+    if(t && t.k==='t' && t.i!==d.fi && S.fans[t.i].length===0){ moveStack(d.fi,t.i); return; }
+    done(); return;
+  }
   if(!d.moved){                                 // tap
     const t=findTarget(d.id,d.fi);
     if(t) doMove(d.fi,t); else { shake(d.el); }
@@ -545,9 +555,16 @@ function onUp(e){
   d.el.classList.remove('drag'); d.el.classList.add('snap'); d.el.style.transform='';
   setTimeout(()=>d.el.classList.remove('snap'),200);
 }
+function moveStack(from,to){
+  snapshot(); startClock();
+  S.fans[to]=S.fans[from]; S.fans[from]=[];
+  const dl=S.dealt[from]; S.dealt[from]=S.dealt[to]||0; S.dealt[to]=dl;
+  S.moves++; render(); afterMove();
+}
 function markTargets(on){
   document.querySelectorAll('.hint').forEach(n=>n.classList.remove('hint'));
   if(!on||!drag) return;
+  if(drag.group){ for(let i=0;i<NFAN;i++) if(i!==drag.fi && S.fans[i].length===0) document.querySelector(`.slot[data-k=t][data-i="${i}"] .ph`)?.classList.add('hint'); return; }
   for(let i=0;i<4;i++) if(canPlace(drag.id,{k:'f',i})) document.querySelector(`.slot[data-k=f][data-i="${i}"] .ph`)?.classList.add('hint');
   for(let i=0;i<NFAN;i++) if(i!==drag.fi && canPlace(drag.id,{k:'t',i},drag.fi)){
     const cs=document.querySelectorAll(`.slot[data-k=t][data-i="${i}"] .card`);
@@ -621,10 +638,13 @@ document.getElementById('options').onclick=()=>{
   const mp=document.getElementById('mp');
   const row=(id,label)=>`<div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">${label}</span><span style="color:#777;font-size:13px">Slow</span><input type="range" id="${id}" min="1" max="5" step="1" style="flex:1;min-width:140px"><span style="color:#777;font-size:13px">Fast</span></div>`;
   mp.innerHTML='<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer"><input type="checkbox" id="oAuto" style="width:20px;height:20px"> Auto-move cards to the foundations</label>'
+    +'<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer;margin-top:12px;text-align:left"><input type="checkbox" id="oStack" style="width:20px;height:20px"> Drag a whole stack to an empty stack</label>'
     +row('oDeal','Deal speed')+row('oMove','Move speed')
     +'<div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">Card faces</span><select id="oDeck" style="flex:1;font-size:16px;padding:4px"><option value="knoll">Byron Knoll deck</option><option value="drawn">Simple (drawn)</option></select></div><p style="margin:8px 0 0;font-size:12px;color:#777;text-align:left">Knoll deck: public-domain vector playing cards by Byron Knoll.</p>';
   const cb=document.getElementById('oAuto'); cb.checked=opts.autoFound;
   cb.onchange=()=>{ opts.autoFound=cb.checked; saveOpts(); if(cb.checked && !dealing) runAuto(afterMove); };
+  const sb=document.getElementById('oStack'); sb.checked=opts.moveStack;
+  sb.onchange=()=>{ opts.moveStack=sb.checked; saveOpts(); if(!dealing) render(); };
   const d=document.getElementById('oDeal'), m=document.getElementById('oMove');
   d.value=opts.dealSpeed; m.value=opts.moveSpeed;
   const dk=document.getElementById('oDeck'); dk.value=opts.deck;

@@ -135,7 +135,7 @@ const isRed  = id => { const s=suitOf(id); return s===1||s===2; };
 let S;                 // game state
 let pan=0, panDrag=null, panRaf=0;
 let hist=[], redo=[];  // JSON snapshots
-let opts={autoFound:true,moveStack:false,kingStack:false,hintMode:'steps',panTable:false,dealSpeed:3,moveSpeed:3,deck:'knoll'};
+let opts={autoFound:true,moveStack:false,kingStack:false,hintMode:'steps',stuckAlert:true,panTable:false,dealSpeed:3,moveSpeed:3,deck:'knoll'};
 const fac=v=>[2.2,1.5,1,0.5,0.12][Math.min(5,Math.max(1,v|0))-1];
 try{ Object.assign(opts, JSON.parse(localStorage.getItem('lbl-opts')||'{}')); }catch(e){}
 const CODE=['S','H','D','C'];
@@ -328,7 +328,19 @@ function afterMove(){
   } else if(!allMoves().length && S.redeals===0){
     showMsg('No more moves',`${S.found.reduce((a,p)=>a+p.length,0)} of 52 cards placed.`,
       [['Undo',undo],['New Game',newGame]]);
-  }
+  } else if(opts.stuckAlert!==false && !dealing) stuckCheck();
+}
+// stuck detector: no tableau route to a foundation card within 6 moves
+function stuckCheck(){
+  if(findPlan()!==null) return;
+  const moves=allMoves().length;
+  if(S.redeals>0){
+    flash([document.querySelector('.ph.redeal')],4000);
+    tip((moves?'No route to a foundation card within 6 moves.':'No moves left.')+` Time to redeal (${S.redeals} left).`,6000);
+  } else if(drawAvailable()){
+    tip((moves?'No route to a foundation card.':'No moves left.')+' Try the final draw.',6000);
+    flash([document.querySelector('.ph.redeal')],4000);
+  } else if(moves) tip('No route to a foundation card within 6 moves. You may be stuck: try Undo or Hint.',6000);
 }
 function drawAvailable(){ return !!S.rules.draw && S.redeals===0 && !S.drawUsed; }
 function doDraw(fi,j){
@@ -628,7 +640,7 @@ function findPlan(maxDepth=6){
         if(fb.length){ const t=fb[fb.length-1]; ok=suitOf(t)===suitOf(c)&&rankOf(t)===rankOf(c)+1; }
         else ok=kings&&rankOf(c)===13&&fa.length>1;
         if(!ok) continue;
-        if(++nodes>40000) return null;
+        if(++nodes>40000) return undefined;   // gave up: unknown, not 'no route'
         const mv={fi:a,t:{k:'t',i:b},card:c,over:fb.length?fb[fb.length-1]:null};
         const ns=st.slice(); ns[a]=fa.slice(0,-1); ns[b]=fb.concat(c);
         const np=path.concat(mv);
@@ -741,7 +753,7 @@ document.getElementById('options').onclick=()=>{
     +'<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer;margin-top:12px;text-align:left"><input type="checkbox" id="oPan" style="width:20px;height:20px"> Drag the table left to reach the right-hand stacks</label>'
     +'<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer;margin-top:12px;text-align:left"><input type="checkbox" id="oStack" style="width:20px;height:20px"> Drag a whole stack to an empty stack</label>'
     +row('oDeal','Deal speed')+row('oMove','Move speed')
-    +'<div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">Card faces</span><select id="oDeck" style="flex:1;font-size:16px;padding:4px"><option value="knoll">Byron Knoll deck</option><option value="drawn">Simple (drawn)</option></select></div><div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">Hints</span><select id="oHint" style="flex:1;font-size:16px;padding:4px"><option value="steps">Step by step</option><option value="full">Show everything</option><option value="card">Card only</option></select></div><p style="margin:8px 0 0;font-size:12px;color:#777;text-align:left">Step by step: tap Hint again for the destination, then the reason. Tap a foundation pile to find its next card.</p><p style="margin:8px 0 0;font-size:12px;color:#777;text-align:left">Knoll deck: public-domain vector playing cards by Byron Knoll.</p>';
+    +'<div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">Card faces</span><select id="oDeck" style="flex:1;font-size:16px;padding:4px"><option value="knoll">Byron Knoll deck</option><option value="drawn">Simple (drawn)</option></select></div><label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer;margin-top:12px;text-align:left"><input type="checkbox" id="oStuck" style="width:20px;height:20px"> Tell me when I am stuck</label><div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">Hints</span><select id="oHint" style="flex:1;font-size:16px;padding:4px"><option value="steps">Step by step</option><option value="full">Show everything</option><option value="card">Card only</option></select></div><p style="margin:8px 0 0;font-size:12px;color:#777;text-align:left">Step by step: tap Hint again for the destination, then the reason. Tap a foundation pile to find its next card.</p><p style="margin:8px 0 0;font-size:12px;color:#777;text-align:left">Knoll deck: public-domain vector playing cards by Byron Knoll.</p>';
   const cb=document.getElementById('oAuto'); cb.checked=opts.autoFound;
   cb.onchange=()=>{ opts.autoFound=cb.checked; saveOpts(); if(cb.checked && !dealing) runAuto(afterMove); };
   const pb=document.getElementById('oPan'); pb.checked=opts.panTable;
@@ -750,6 +762,7 @@ document.getElementById('options').onclick=()=>{
   sb.onchange=()=>{ opts.moveStack=sb.checked; saveOpts(); if(!dealing) render(); };
   const d=document.getElementById('oDeal'), m=document.getElementById('oMove');
   d.value=opts.dealSpeed; m.value=opts.moveSpeed;
+  const sk=document.getElementById('oStuck'); sk.checked=opts.stuckAlert!==false; sk.onchange=()=>{ opts.stuckAlert=sk.checked; saveOpts(); };
   const hm=document.getElementById('oHint'); hm.value=opts.hintMode||'steps'; hm.onchange=()=>{ opts.hintMode=hm.value; saveOpts(); hs.key=''; };
   const dk=document.getElementById('oDeck'); dk.value=opts.deck;
   dk.onchange=()=>{ opts.deck=dk.value; saveOpts(); applyDeck(); preloadDeck(); if(!dealing) render(); };

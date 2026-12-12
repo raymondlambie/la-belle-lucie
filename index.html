@@ -128,6 +128,7 @@ const rankOf = id => (id%13)+1;
 const isRed  = id => { const s=suitOf(id); return s===1||s===2; };
 
 let S;                 // game state
+let pan=0, panDrag=null, panRaf=0;
 let hist=[], redo=[];  // JSON snapshots
 let opts={autoFound:true,moveStack:false,panTable:false,dealSpeed:3,moveSpeed:3,deck:'knoll'};
 const fac=v=>[2.2,1.5,1,0.5,0.12][Math.min(5,Math.max(1,v|0))-1];
@@ -399,7 +400,7 @@ function fanPos(i,n){
   const bd=document.getElementById('board');
   const gridW=c*(cw+2*off)+(c-1)*0.44*cw, pitch=cw+2*off+0.44*cw;
   let j=i; while(j%c!==c-1 && j+1<S.fans.length && S.fans[j+1].length===0) j++;
-  const edge=(j%c===c-1) ? 2*off+(bd.clientWidth-gridW)/2-10 : 2*off+0.44*cw-6;
+  const edge=(j%c===c-1) ? 2*off+(bd.clientWidth-gridW)/2-10-(typeof pan==='number'?pan:0) : 2*off+0.44*cw-6;
   const avail=((j-i)*pitch+edge)/off;               // room for the fan to extend, in card-steps
   const base=Math.max(D-1,0), placed=n-1-base;      // cards above the dealt ones
   if(placed<=0) return full;
@@ -483,7 +484,7 @@ function render(empty){
       else if(opts.moveStack) c.addEventListener('pointerdown',onDown);
       ts.appendChild(c);
     });
-    ts.dataset.k='t'; ts.dataset.i=i;
+    ts.dataset.k='t'; ts.dataset.i=i; ts.style.zIndex=p.length?2:0;
     g.appendChild(ts);
   }
   b.appendChild(g);
@@ -660,11 +661,11 @@ document.getElementById('rules').onclick=()=>showMsg('La Belle Lucie',
  'Foundations: start each with an ace and build up in suit to the king. Tableau: build down in suit; only the top card of a fan can be played, and emptied fans stay empty. Redeal: gather the fans, shuffle and deal again in threes. Tap a card to auto-play it, or drag it. Use the Gameplay menu for variants (Trefoil, Three Shuffles and a Draw, The Fan) — current: '+variantName(S.rules)+'.',[]);
 // layout follows the device: 6 columns in landscape, 5 in portrait; re-flows on rotation / resize
 /* ---------- drag the table (pan) ---------- */
-let pan=0, panDrag=null;
 function setPan(v){
   const cw=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cw'))||100;
-  pan=Math.max(-(cw*1.6),Math.min(0,v));
+  pan=Math.max(-(cw*3),Math.min(0,v));
   document.getElementById('board').style.transform=pan?`translateX(${pan}px)`:'';
+  if(S && !dealing && !drag && !panRaf){ panRaf=requestAnimationFrame(()=>{ panRaf=0; render(); }); }
   if(typeof fixPh==='function') requestAnimationFrame(fixPh);
 }
 document.addEventListener('pointerdown',e=>{

@@ -31,12 +31,16 @@
     padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   #bar{display:flex;align-items:center;background:#000;color:#ddd;height:44px;flex:none;font-weight:700;font-size:15px}
-  #menu{flex:1;min-width:0;overflow-x:auto;display:flex;align-items:center;justify-content:center;gap:6px;height:100%;scrollbar-width:none}
+  #menu{flex:1;min-width:0;overflow-x:auto;display:flex;align-items:center;justify-content:center;gap:2px;height:100%;scrollbar-width:none}
   #menu::-webkit-scrollbar{display:none}
   #info{flex:none;display:flex;gap:14px;padding:0 16px 0 8px;color:#ddd;font-weight:600;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
-  #bar button{white-space:nowrap;background:none;border:0;color:#eee;font:inherit;padding:10px 12px;cursor:pointer}
-  #bar button:disabled{color:#666}
-  #bar .sep{color:#555}
+  #bar button{white-space:nowrap;background:none;border:0;color:#fff;font:inherit;padding:0 14px;min-height:44px;min-width:44px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  #bar button:active,#pop button:active{background:rgba(255,255,255,.14)}
+  #bar button:disabled{color:#8e8e93}
+  #pop{position:fixed;z-index:4000;background:#2c2c2e;border-radius:12px;min-width:190px;padding:4px 0;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+  #pop[hidden]{display:none}
+  #pop button{display:block;width:100%;text-align:left;background:none;border:0;color:#fff;font:600 16px/1 -apple-system,"Helvetica Neue",Arial,sans-serif;padding:0 18px;min-height:44px;cursor:pointer}
+  #pop button+button{border-top:.5px solid rgba(255,255,255,.18)}
   #board{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}
   .grid{display:grid;grid-template-columns:repeat(var(--cols),calc(var(--cw) + 2*var(--off)));gap:calc(var(--cw)*0.17) calc(var(--cw)*0.44);justify-content:center}
   .top{margin-bottom:calc(var(--cw)*0.2)}
@@ -84,7 +88,9 @@
   #msg th:first-child,#msg td:first-child{text-align:left}
   #msg th{font-size:12px;color:#555;font-weight:700}
   #msg tr.all td{font-weight:700;background:#e8eee6}
-  #msg button{font:700 16px inherit;padding:10px 20px;border-radius:8px;border:0;background:#1f6b2c;color:#fff;margin:0 4px;cursor:pointer}
+  #msg button.danger{background:#b3261e}
+  #msg button.dangertext{background:none;color:#b3261e}
+  #msg button{font:700 16px inherit;min-height:44px;padding:10px 22px;border-radius:8px;border:0;background:#1f6b2c;color:#fff;margin:0 4px;cursor:pointer}
   #msg button.sec{background:#888}
 </style>
 </head>
@@ -96,14 +102,19 @@
 <symbol id="s3" viewBox="0 0 100 100"><circle cx="50" cy="26" r="23"/><circle cx="24" cy="63" r="23"/><circle cx="76" cy="63" r="23"/><path d="M50 40L28 62L72 62Z"/><path d="M50 50L38 97L62 97Z"/></symbol>
 </defs></svg>
 <div id="bar"><div id="menu">
-  <button id="rules">Rules</button><span class="sep">::</span>
+  <button id="rules">Rules</button>
   <button id="undo">Undo</button>
-  <button id="redo">Redo</button><span class="sep">::</span>
-  <button id="new">New Game</button><span class="sep">::</span>
-  <button id="hint">Hint</button><span class="sep">::</span>
-  <button id="draw">Draw</button><button id="gameplay">Gameplay</button>
-  <button id="options">Options</button><button id="stats">Stats</button>
+  <button id="redo">Redo</button>
+  <button id="new">New Game</button>
+  <button id="hint">Hint</button>
+  <button id="draw">Draw</button>
+  <button id="more" aria-haspopup="true" aria-expanded="false">More &#9662;</button>
 </div><div id="info"><span id="placed">0/52</span><span><span id="moves">0</span> moves</span><span id="time">0:00</span></div></div>
+<div id="pop" role="menu" hidden>
+  <button id="gameplay" role="menuitem">Gameplay</button>
+  <button id="options" role="menuitem">Options</button>
+  <button id="stats" role="menuitem">Stats</button>
+</div>
 <div id="board"></div>
 <div id="msg"><div><h2 id="mt"></h2><p id="mp"></p><span id="mb"></span></div></div>
 
@@ -183,7 +194,7 @@ function showStats(){
   tb.innerHTML='<tr><th>Variant</th><th>Played</th><th>Won</th><th>Win %</th><th>Streak</th><th>Time</th><th>Moves</th><th>Best time</th><th>Fewest moves</th></tr>'+
     keys.map(k=>{ const t=stats[k]||blank();
       return `<tr${k==='All'?' class="all"':''}><td>${k}</td><td>${t.played}</td><td>${t.won}</td><td>${t.played?Math.round(100*t.won/t.played)+'%':'–'}</td><td>${t.streak} (best ${t.bestStreak})</td><td>${fmtLong(t.time)}</td><td>${t.moves}</td><td>${t.bestTime?fmt(t.bestTime):'–'}</td><td>${t.bestMoves||'–'}</td></tr>`; }).join('');
-  showMsg('Statistics',tb,[['Reset stats',()=>showMsg('Reset statistics?','This clears all games, times and moves.',[['Reset',()=>{stats={};localStorage.removeItem(STKEY);}]])]]);
+  showMsg('Statistics',tb,[['Reset stats',()=>showMsg('Reset statistics?','This clears all games, times and moves.',[['Reset',()=>{stats={};localStorage.removeItem(STKEY);},'danger']],{closeLabel:'Cancel'}),'dangertext']],{closePrimary:true});
 }
 document.getElementById('stats').onclick=showStats;
 function newGame(){
@@ -450,7 +461,7 @@ function render(empty){
   }
   b.appendChild(g);
   b.classList.toggle('drawmode',drawMode);
-  const db=document.getElementById('draw'); db.style.display=S.rules.draw?'':'none'; db.previousElementSibling.style.display=S.rules.draw?'':'none';
+  const db=document.getElementById('draw'); db.style.display=S.rules.draw?'':'none';
   db.disabled=!drawAvailable(); db.textContent=drawMode?'Cancel Draw':'Draw';
   fixPh();
   document.getElementById('undo').disabled=!hist.length;
@@ -533,14 +544,29 @@ function hint(){
 /* ---------- chrome ---------- */
 function fmt(s){ s=Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 setInterval(()=>{ if(timerOn){ elapsed=(Date.now()-startTime)/1000; document.getElementById('time').textContent=fmt(elapsed);} else document.getElementById('time').textContent=fmt(elapsed); },250);
-function showMsg(t,p,btns){
+function showMsg(t,p,btns,opts){
+  opts=opts||{};
   document.getElementById('mt').textContent=t; { const mp=document.getElementById('mp'); if(typeof p==='string') mp.textContent=p; else mp.replaceChildren(p); }
   const mb=document.getElementById('mb'); mb.innerHTML='';
-  btns.forEach(([l,f],i)=>{const b=document.createElement('button'); b.textContent=l; if(i&&l!=='New Game') b.className='sec'; b.onclick=()=>{hideMsg();f();}; mb.appendChild(b);});
-  const c=document.createElement('button'); c.textContent='Close'; c.className='sec'; c.onclick=hideMsg; mb.appendChild(c);
+  const mk=(l,f,cls)=>{const b=document.createElement('button'); b.textContent=l; if(cls) b.className=cls; b.onclick=()=>{hideMsg();f();}; return b;};
+  const c=document.createElement('button'); c.textContent=opts.closeLabel||'Close'; c.className=opts.closePrimary?'':'sec'; c.onclick=hideMsg;
+  if(opts.closePrimary) mb.appendChild(c);
+  btns.forEach(([l,f,cls],i)=>mb.appendChild(mk(l,f,cls!==undefined?cls:((i&&l!=='New Game')?'sec':''))));
+  if(!opts.closePrimary) mb.appendChild(c);
   document.getElementById('msg').classList.add('show');
 }
 function hideMsg(){ document.getElementById('msg').classList.remove('show'); }
+const pop=document.getElementById('pop'), moreBtn=document.getElementById('more');
+function closePop(){ pop.hidden=true; moreBtn.setAttribute('aria-expanded','false'); }
+moreBtn.onclick=e=>{ e.stopPropagation();
+  if(!pop.hidden){ closePop(); return; }
+  pop.hidden=false; const r=moreBtn.getBoundingClientRect();
+  pop.style.top=(r.bottom+4)+'px'; pop.style.left=Math.max(8,Math.min(innerWidth-pop.offsetWidth-8,r.right-pop.offsetWidth))+'px';
+  moreBtn.setAttribute('aria-expanded','true'); };
+pop.addEventListener('click',()=>setTimeout(closePop,0));
+document.addEventListener('pointerdown',e=>{ if(!pop.hidden && !pop.contains(e.target) && e.target!==moreBtn) closePop(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closePop(); });
+addEventListener('resize',closePop);
 document.getElementById('undo').onclick=undo;
 document.getElementById('redo').onclick=redoMove;
 document.getElementById('hint').onclick=hint;

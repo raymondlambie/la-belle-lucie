@@ -79,6 +79,9 @@
   .ace-sp svg{width:100%;height:100%}
   .drawmode .slot[data-k=t] .card:not(.top-card){cursor:pointer}
   .drawmode .slot[data-k=t] .card:not(.top-card):hover{outline:3px solid #ffe066;z-index:10}
+  #tip{position:fixed;left:50%;transform:translateX(-50%);background:rgba(20,20,20,.92);color:#fff;padding:10px 18px;border-radius:12px;font-size:18px;line-height:1.35;z-index:3000;pointer-events:none;opacity:0;transition:opacity .2s;max-width:80vw;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.45)}
+  #tip.show{opacity:1}
+  #tip .tr{color:#ff8a80}
   #msg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:5000}
   #msg.show{display:flex}
   #msg div{background:#f3f3ee;color:#111;padding:26px 34px;border-radius:14px;text-align:center;max-width:80vw}
@@ -117,6 +120,7 @@
   <button id="stats" role="menuitem">Stats</button>
 </div>
 <div id="board"></div>
+<div id="tip"></div>
 <div id="msg"><div><h2 id="mt"></h2><p id="mp"></p><span id="mb"></span></div></div>
 
 <script>
@@ -131,7 +135,7 @@ const isRed  = id => { const s=suitOf(id); return s===1||s===2; };
 let S;                 // game state
 let pan=0, panDrag=null, panRaf=0;
 let hist=[], redo=[];  // JSON snapshots
-let opts={autoFound:true,moveStack:false,kingStack:false,panTable:false,dealSpeed:3,moveSpeed:3,deck:'knoll'};
+let opts={autoFound:true,moveStack:false,kingStack:false,hintMode:'steps',panTable:false,dealSpeed:3,moveSpeed:3,deck:'knoll'};
 const fac=v=>[2.2,1.5,1,0.5,0.12][Math.min(5,Math.max(1,v|0))-1];
 try{ Object.assign(opts, JSON.parse(localStorage.getItem('lbl-opts')||'{}')); }catch(e){}
 const CODE=['S','H','D','C'];
@@ -473,6 +477,7 @@ function render(empty){
     // show only the top card of each foundation
     if(p.length>1){ const u=cardEl(p[p.length-2],'0',false); u.dataset.k='f'; u.dataset.i=i; fs.appendChild(u); } // card underneath, so the pile never looks empty mid-animation
     if(p.length){ const c=cardEl(p[p.length-1],'0',false); c.dataset.k='f'; c.dataset.i=i; fs.appendChild(c); }
+    fs.addEventListener('click',()=>findNext(i));
     top.appendChild(fs);
   }
   if(cols===6) top.appendChild(slot('x',0));
@@ -592,14 +597,89 @@ function markTargets(on){
 function shake(el){
   el.animate([{transform:'translateX(0)'},{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'translateX(0)'}],{duration:180});
 }
+/* ---------- hints ---------- */
+let tipT=0, hintT=0, hs={key:'',level:0,plan:null};
+const cn=id=>`<b class="${isRed(id)?'tr':''}">${RANKS[rankOf(id)]}${SUITS[suitOf(id)]}</b>`;
+function tip(html,ms){
+  const t=document.getElementById('tip'); t.innerHTML=html;
+  t.style.top=(document.getElementById('bar').getBoundingClientRect().bottom+10)+'px';
+  t.classList.add('show'); clearTimeout(tipT); tipT=setTimeout(()=>t.classList.remove('show'),ms||4500);
+}
+function clearHints(){ document.querySelectorAll('.hint').forEach(n=>n.classList.remove('hint')); }
+function flash(els,ms){ clearHints(); els.forEach(e=>e&&e.classList.add('hint')); clearTimeout(hintT); hintT=setTimeout(clearHints,ms||2500); }
+const fanCards=i=>[...document.querySelectorAll(`.slot[data-k=t][data-i="${i}"] .card`)];
+const topEl=i=>{ const c=fanCards(i); return c[c.length-1]; };
+const destEl=t=>{ if(t.k==='t') return topEl(t.i)||document.querySelector(`.slot[data-k=t][data-i="${t.i}"] .ph`);
+  const c=document.querySelectorAll(`.slot[data-k=f][data-i="${t.i}"] .card`); return c.length?c[c.length-1]:document.querySelector(`.slot[data-k=f][data-i="${t.i}"] .ph`); };
+const where=i=>`row ${Math.floor(i/cols)+1}, column ${i%cols+1}`;
+// search: shortest run of tableau moves that exposes a card the foundations will take
+function findPlan(maxDepth=6){
+  const F=S.found.map(p=>p.length?{s:suitOf(p[p.length-1]),r:rankOf(p[p.length-1])}:null);
+  const toFound=c=>{ for(let i=0;i<4;i++){ const f=F[i]; if(!f?rankOf(c)===1:(suitOf(c)===f.s&&rankOf(c)===f.r+1)) return i; } return -1; };
+  const fans=S.fans.map(f=>f.slice());
+  for(let a=0;a<fans.length;a++){ const f=fans[a]; if(f.length){ const i=toFound(f[f.length-1]); if(i>=0) return [{fi:a,t:{k:'f',i},card:f[f.length-1]}]; } }
+  const kings=!!S.rules.kings;
+  const q=[{fans,path:[]}], seen=new Set([fans.map(f=>f.join(',')).join('|')]); let nodes=0;
+  for(let h=0;h<q.length;h++){
+    const {fans:st,path}=q[h]; if(path.length>=maxDepth) continue;
+    for(let a=0;a<st.length;a++){ const fa=st[a]; if(!fa.length) continue; const c=fa[fa.length-1];
+      for(let b=0;b<st.length;b++){ if(b===a) continue; const fb=st[b];
+        let ok;
+        if(fb.length){ const t=fb[fb.length-1]; ok=suitOf(t)===suitOf(c)&&rankOf(t)===rankOf(c)+1; }
+        else ok=kings&&rankOf(c)===13&&fa.length>1;
+        if(!ok) continue;
+        if(++nodes>40000) return null;
+        const mv={fi:a,t:{k:'t',i:b},card:c,over:fb.length?fb[fb.length-1]:null};
+        const ns=st.slice(); ns[a]=fa.slice(0,-1); ns[b]=fb.concat(c);
+        const np=path.concat(mv);
+        if(ns[a].length){ const e=ns[a][ns[a].length-1], fi=toFound(e); if(fi>=0) return np.concat({fi:a,t:{k:'f',i:fi},card:e}); }
+        const key=ns.map(f=>f.join(',')).join('|'); if(seen.has(key)) continue; seen.add(key); q.push({fans:ns,path:np});
+      } }
+  }
+  return null;
+}
+function planText(plan){
+  const parts=plan.map(m=>m.t.k==='f'?`play ${cn(m.card)} to the foundation`:`move ${cn(m.card)} ${m.over!=null?'onto '+cn(m.over):'to the empty fan'}`);
+  const txt=parts.join(', then ');
+  return txt.charAt(0).toUpperCase()+txt.slice(1)+(plan.length>1?` <span style="opacity:.7">(${plan.length} moves)</span>`:'');
+}
 function hint(){
   if(dealing) return;
-  const m=allMoves();
-  document.querySelectorAll('.hint').forEach(n=>n.classList.remove('hint'));
-  if(!m.length){ if(S.redeals>0) document.querySelector('.ph.redeal').classList.add('hint'); return; }
-  const mv=m[0];
-  const cs=document.querySelectorAll(`.slot[data-k=t][data-i="${mv.fi}"] .card`); cs[cs.length-1]?.classList.add('hint');
-  setTimeout(()=>document.querySelectorAll('.hint').forEach(n=>n.classList.remove('hint')),1500);
+  const key=S.moves+':'+hist.length+':'+S.redeals+':'+(S.found.flat().length);
+  if(hs.key!==key||hs.S!==S){ hs={key,S,level:0,plan:findPlan()}; }
+  const mode=opts.hintMode||'steps';
+  hs.level=mode==='full'?3:mode==='card'?1:Math.min(3,hs.level+1);
+  const plan=hs.plan;
+  if(!plan){
+    const m=allMoves();
+    if(S.redeals>0){ flash([document.querySelector('.ph.redeal')]); if(mode!=='card') tip('No route to a foundation card within 6 moves. A redeal may help.'); return; }
+    if(drawAvailable()){ flash([document.querySelector('.ph.redeal')]); if(mode!=='card') tip('No route to a foundation card. Try the final draw.'); return; }
+    if(m.length){ flash([topEl(m[0].fi),destEl(m[0].t)]); if(mode!=='card') tip('No route to a foundation card within 6 moves. This move is legal, but may not help.'); return; }
+    if(mode!=='card') tip('No moves left.'); return;
+  }
+  const first=plan[0], els=[topEl(first.fi)];
+  if(hs.level>=2) els.push(destEl(first.t));
+  flash(els,hs.level>=3?3500:2500);
+  if(hs.level>=3 && mode!=='card') tip(planText(plan),5000);
+  else if(mode==='steps' && hs.level===1) tip('Hint: this card first. Tap Hint again for more.',2200);
+  else if(mode==='steps' && hs.level===2) tip('Where it goes. Tap Hint again to see why.',2200);
+}
+// tap a foundation pile: show where its next card is
+function findNext(fi){
+  if(dealing||drag) return;
+  const p=S.found[fi]; let want=[];
+  if(!p.length){ for(let su=0;su<4;su++){ const id=su*13; if(!S.found.some(f=>f.includes(id))) want.push(id); } }
+  else { const t=p[p.length-1]; if(rankOf(t)<13) want=[t+1]; }
+  if(!want.length){ tip(p.length?'This pile is complete.':'No aces left to find.',2500); return; }
+  const els=[], msgs=[];
+  want.forEach(id=>{
+    const i=S.fans.findIndex(f=>f.includes(id)); if(i<0){ return; }
+    const j=S.fans[i].indexOf(id), above=S.fans[i].length-1-j;
+    els.push(fanCards(i)[j]);
+    msgs.push(`${cn(id)}: ${where(i)}, `+(above? `${above} card${above>1?'s':''} on top`:'free to play'));
+  });
+  if(!els.length){ tip('Next card isn\'t on the table.',2500); return; }
+  flash(els,3500); tip(msgs.join('<br>'),4500);
 }
 
 /* ---------- chrome ---------- */
@@ -661,7 +741,7 @@ document.getElementById('options').onclick=()=>{
     +'<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer;margin-top:12px;text-align:left"><input type="checkbox" id="oPan" style="width:20px;height:20px"> Drag the table left to reach the right-hand stacks</label>'
     +'<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer;margin-top:12px;text-align:left"><input type="checkbox" id="oStack" style="width:20px;height:20px"> Drag a whole stack to an empty stack</label>'
     +row('oDeal','Deal speed')+row('oMove','Move speed')
-    +'<div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">Card faces</span><select id="oDeck" style="flex:1;font-size:16px;padding:4px"><option value="knoll">Byron Knoll deck</option><option value="drawn">Simple (drawn)</option></select></div><p style="margin:8px 0 0;font-size:12px;color:#777;text-align:left">Knoll deck: public-domain vector playing cards by Byron Knoll.</p>';
+    +'<div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">Card faces</span><select id="oDeck" style="flex:1;font-size:16px;padding:4px"><option value="knoll">Byron Knoll deck</option><option value="drawn">Simple (drawn)</option></select></div><div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">Hints</span><select id="oHint" style="flex:1;font-size:16px;padding:4px"><option value="steps">Step by step</option><option value="full">Show everything</option><option value="card">Card only</option></select></div><p style="margin:8px 0 0;font-size:12px;color:#777;text-align:left">Step by step: tap Hint again for the destination, then the reason. Tap a foundation pile to find its next card.</p><p style="margin:8px 0 0;font-size:12px;color:#777;text-align:left">Knoll deck: public-domain vector playing cards by Byron Knoll.</p>';
   const cb=document.getElementById('oAuto'); cb.checked=opts.autoFound;
   cb.onchange=()=>{ opts.autoFound=cb.checked; saveOpts(); if(cb.checked && !dealing) runAuto(afterMove); };
   const pb=document.getElementById('oPan'); pb.checked=opts.panTable;
@@ -670,6 +750,7 @@ document.getElementById('options').onclick=()=>{
   sb.onchange=()=>{ opts.moveStack=sb.checked; saveOpts(); if(!dealing) render(); };
   const d=document.getElementById('oDeal'), m=document.getElementById('oMove');
   d.value=opts.dealSpeed; m.value=opts.moveSpeed;
+  const hm=document.getElementById('oHint'); hm.value=opts.hintMode||'steps'; hm.onchange=()=>{ opts.hintMode=hm.value; saveOpts(); hs.key=''; };
   const dk=document.getElementById('oDeck'); dk.value=opts.deck;
   dk.onchange=()=>{ opts.deck=dk.value; saveOpts(); applyDeck(); preloadDeck(); if(!dealing) render(); };
   d.oninput=()=>{ opts.dealSpeed=+d.value; saveOpts(); };

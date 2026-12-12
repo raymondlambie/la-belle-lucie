@@ -129,7 +129,7 @@ const isRed  = id => { const s=suitOf(id); return s===1||s===2; };
 
 let S;                 // game state
 let hist=[], redo=[];  // JSON snapshots
-let opts={autoFound:true,moveStack:false,dealSpeed:3,moveSpeed:3,deck:'knoll'};
+let opts={autoFound:true,moveStack:false,panTable:false,dealSpeed:3,moveSpeed:3,deck:'knoll'};
 const fac=v=>[2.2,1.5,1,0.5,0.12][Math.min(5,Math.max(1,v|0))-1];
 try{ Object.assign(opts, JSON.parse(localStorage.getItem('lbl-opts')||'{}')); }catch(e){}
 const CODE=['S','H','D','C'];
@@ -638,11 +638,14 @@ document.getElementById('options').onclick=()=>{
   const mp=document.getElementById('mp');
   const row=(id,label)=>`<div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">${label}</span><span style="color:#777;font-size:13px">Slow</span><input type="range" id="${id}" min="1" max="5" step="1" style="flex:1;min-width:140px"><span style="color:#777;font-size:13px">Fast</span></div>`;
   mp.innerHTML='<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer"><input type="checkbox" id="oAuto" style="width:20px;height:20px"> Auto-move cards to the foundations</label>'
+    +'<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer;margin-top:12px;text-align:left"><input type="checkbox" id="oPan" style="width:20px;height:20px"> Drag the table left to reach the right-hand stacks</label>'
     +'<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer;margin-top:12px;text-align:left"><input type="checkbox" id="oStack" style="width:20px;height:20px"> Drag a whole stack to an empty stack</label>'
     +row('oDeal','Deal speed')+row('oMove','Move speed')
     +'<div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">Card faces</span><select id="oDeck" style="flex:1;font-size:16px;padding:4px"><option value="knoll">Byron Knoll deck</option><option value="drawn">Simple (drawn)</option></select></div><p style="margin:8px 0 0;font-size:12px;color:#777;text-align:left">Knoll deck: public-domain vector playing cards by Byron Knoll.</p>';
   const cb=document.getElementById('oAuto'); cb.checked=opts.autoFound;
   cb.onchange=()=>{ opts.autoFound=cb.checked; saveOpts(); if(cb.checked && !dealing) runAuto(afterMove); };
+  const pb=document.getElementById('oPan'); pb.checked=opts.panTable;
+  pb.onchange=()=>{ opts.panTable=pb.checked; saveOpts(); if(!pb.checked) setPan(0); };
   const sb=document.getElementById('oStack'); sb.checked=opts.moveStack;
   sb.onchange=()=>{ opts.moveStack=sb.checked; saveOpts(); if(!dealing) render(); };
   const d=document.getElementById('oDeal'), m=document.getElementById('oMove');
@@ -656,6 +659,22 @@ document.getElementById('new').onclick=()=>{ if(S.moves>0 && !won) showMsg('New 
 document.getElementById('rules').onclick=()=>showMsg('La Belle Lucie',
  'Foundations: start each with an ace and build up in suit to the king. Tableau: build down in suit; only the top card of a fan can be played, and emptied fans stay empty. Redeal: gather the fans, shuffle and deal again in threes. Tap a card to auto-play it, or drag it. Use the Gameplay menu for variants (Trefoil, Three Shuffles and a Draw, The Fan) — current: '+variantName(S.rules)+'.',[]);
 // layout follows the device: 6 columns in landscape, 5 in portrait; re-flows on rotation / resize
+/* ---------- drag the table (pan) ---------- */
+let pan=0, panDrag=null;
+function setPan(v){
+  const cw=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cw'))||100;
+  pan=Math.max(-(cw*1.6),Math.min(0,v));
+  document.getElementById('board').style.transform=pan?`translateX(${pan}px)`:'';
+  if(typeof fixPh==='function') requestAnimationFrame(fixPh);
+}
+document.addEventListener('pointerdown',e=>{
+  if(!opts.panTable||drag||dealing) return;
+  const t=e.target, b=document.getElementById('board');
+  if(!(t===b||t===document.body||t===document.documentElement||(t.classList&&(t.classList.contains('grid')||t.classList.contains('top'))))) return;
+  panDrag={x:e.clientX,p:pan,id:e.pointerId};
+});
+document.addEventListener('pointermove',e=>{ if(panDrag&&e.pointerId===panDrag.id) setPan(panDrag.p+e.clientX-panDrag.x); });
+['pointerup','pointercancel'].forEach(n=>document.addEventListener(n,e=>{ if(panDrag&&e.pointerId===panDrag.id) panDrag=null; }));
 function layout(){
   const c=(innerWidth/innerHeight<1)?5:6, rows=1+Math.ceil(NFAN/c), root=document.documentElement.style;
   const ar=opts.deck==='knoll'?1.44:1.4, bd=document.getElementById('board');
@@ -663,7 +682,7 @@ function layout(){
   const needH=rows*ar+0.2+0.17*(rows-2);                 // board height in card widths (rows + gaps)
   const cw=Math.max(40,Math.min(availW/(1.32*c+0.44*(c-1)), availH/needH));   // fan = 1.34 card widths; column gap 0.44, row gap 0.17
   root.setProperty('--cols',c); root.setProperty('--cw',cw.toFixed(1)+'px'); if(typeof fixPh==='function') requestAnimationFrame(fixPh);
-  if(c!==cols){ cols=c; if(S && !dealing && !drag) render(); }
+  if(c!==cols){ cols=c; setPan(0); if(S && !dealing && !drag) render(); }
 }
 let lt; const relayout=()=>{ clearTimeout(lt); lt=setTimeout(layout,60); };
 addEventListener('resize',relayout); addEventListener('orientationchange',()=>{relayout();setTimeout(layout,350);}); addEventListener('pageshow',relayout); addEventListener('load',()=>setTimeout(layout,150));

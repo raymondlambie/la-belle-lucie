@@ -1,0 +1,15 @@
+{
+  "name": "La Belle Lucie",
+  "short_name": "La Belle Lucie",
+  "description": "La Belle Lucie fan patience solitaire",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0e3a16",
+  "theme_color": "#000000",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="La Belle Lucie">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#000000">
+<title>La Belle Lucie</title>
+<meta name="claude:search" content="La Belle Lucie, a solitaire card game on green felt. Eighteen fans of three cards; build down in suit on the fans and up in suit from the aces onto four foundations. Tap a card to auto-play it or drag it. Two redeals, undo/redo, timer. Also known as Alexandra or Clover Leaf solitaire.">
+<style>
+  :root{
+    --pad: 14px;
+    --cols: 6; --hdiv: 5.9;
+    --cw: min(calc((100vw - 2*var(--pad)) / var(--cols) * 0.74), calc((100dvh - 120px) / var(--hdiv)));
+    --ar: 1.4;
+    --ch: calc(var(--cw) * var(--ar));
+    --off: calc(var(--cw) * 0.17);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+  html,body{overscroll-behavior:none;-webkit-touch-callout:none;margin:0;height:100%;background:#0e3a16;overflow:hidden;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;touch-action:none}
+  body{
+    background:
+      radial-gradient(ellipse at center, #1f6b2c 0%, #14501f 60%, #0b3213 100%);
+    display:flex;flex-direction:column;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  #bar{overflow-x:auto;display:flex;align-items:center;justify-content:center;gap:6px;background:#000;color:#ddd;height:44px;flex:none;font-weight:700;font-size:15px}
+  #bar button{white-space:nowrap;background:none;border:0;color:#eee;font:inherit;padding:10px 12px;cursor:pointer}
+  #bar button:disabled{color:#666}
+  #bar .sep{color:#555}
+  #board{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}
+  .grid{display:grid;grid-template-columns:repeat(var(--cols),calc(var(--cw) + 2*var(--off) + 4px));gap:calc(var(--cw)*0.12) 0;justify-content:center}
+  .top{margin-bottom:calc(var(--cw)*0.2)}
+  .slot{width:calc(var(--cw) + 2*var(--off));height:var(--ch);position:relative;display:flex;justify-content:flex-start}
+  .ph{position:absolute;left:0;top:0;width:var(--cw);height:var(--ch);border-radius:calc(var(--cw)*0.07);
+      background:rgba(0,0,0,.18);border:2px solid rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center;
+      font:900 calc(var(--cw)*0.5)/1 Georgia,serif;color:rgba(0,0,0,.35);text-shadow:0 1px 0 rgba(255,255,255,.08)}
+  .ph.redeal{font-size:calc(var(--cw)*0.2);letter-spacing:1px;flex-direction:column;cursor:pointer;color:rgba(0,0,0,.55)}
+  .ph.redeal small{font-size:calc(var(--cw)*0.13);margin-top:4px;font-weight:700}
+  .ph.redeal.off{opacity:.45;cursor:default}
+  .ph.hint{outline:3px solid #ffe066;outline-offset:1px}
+  .card{position:absolute;top:0;width:var(--cw);height:var(--ch);background:#fff;border-radius:calc(var(--cw)*0.05);
+        box-shadow:0 1px 2px rgba(0,0,0,.55);border:1px solid #8c8c8c;font-family:Verdana,Geneva,"DejaVu Sans",sans-serif;touch-action:none;overflow:hidden}
+  .card.red{color:#e5201b}.card.blk{color:#000}
+  .card.top-card{cursor:grab}
+  .card.drag{z-index:1000;box-shadow:0 10px 24px rgba(0,0,0,.6);cursor:grabbing;transition:none;overflow:hidden}
+  .card.back{background:repeating-linear-gradient(45deg,#1d3f95 0 5px,#2b55bd 5px 10px);border:calc(var(--cw)*0.04) solid #fff;box-shadow:0 1px 2px rgba(0,0,0,.6),2px 2px 0 -1px #ddd,4px 4px 0 -2px #bbb}
+  body.knoll .card.img{background:transparent;border:0;box-shadow:none;overflow:visible;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.6))}
+  body.knoll .card.img img{width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
+  body.knoll .card.drag{filter:drop-shadow(0 10px 14px rgba(0,0,0,.55))}
+  .card.snap{transition:transform .15s}
+  .card.hint{outline:3px solid #ffe066}
+  .card svg{display:block;fill:currentColor}
+  .idx{position:absolute;left:0;top:calc(var(--cw)*0.035);width:calc(var(--cw)*0.17);text-align:center;line-height:1;pointer-events:none}
+  .idx b{display:block;font-size:calc(var(--cw)*0.15);font-weight:700;letter-spacing:-0.06em}
+  .idx svg{width:calc(var(--cw)*0.12);height:calc(var(--cw)*0.12);margin:calc(var(--cw)*0.02) auto 0}
+  .idx.br{left:auto;top:auto;right:0;bottom:calc(var(--cw)*0.035);transform:rotate(180deg)}
+  .pip{position:absolute;width:calc(var(--cw)*0.22);height:calc(var(--cw)*0.22);transform:translate(-50%,-50%);pointer-events:none}
+  .pip svg{width:100%;height:100%}
+  .pip.f{transform:translate(-50%,-50%) rotate(180deg)}
+  .pip.ace{width:calc(var(--cw)*0.3);height:calc(var(--cw)*0.3)}
+  .court{position:absolute;left:21%;right:7%;top:8%;bottom:8%;border:1.5px solid #1a1a1a;border-radius:2px;pointer-events:none;background:#fff}
+  .court svg{width:100%;height:100%}
+  .ace-sp{position:absolute;left:12%;right:4%;top:6%;bottom:6%;pointer-events:none}
+  .ace-sp svg{width:100%;height:100%}
+  .drawmode .slot[data-k=t] .card:not(.top-card){cursor:pointer}
+  .drawmode .slot[data-k=t] .card:not(.top-card):hover{outline:3px solid #ffe066;z-index:10}
+  #msg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:5000}
+  #msg.show{display:flex}
+  #msg div{background:#f3f3ee;color:#111;padding:26px 34px;border-radius:14px;text-align:center;max-width:80vw}
+  #msg h2{margin:0 0 8px;font-size:26px}
+  #msg p{margin:0 0 16px;color:#444}
+  #msg button{font:700 16px inherit;padding:10px 20px;border-radius:8px;border:0;background:#1f6b2c;color:#fff;margin:0 4px;cursor:pointer}
+  #msg button.sec{background:#888}
+  #foot{display:flex;justify-content:space-between;align-items:center;background:#000;color:#bbb;height:34px;flex:none;padding:0 18px;font-size:14px}
+  #foot span.r{color:#ddd}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="s0" viewBox="0 0 100 100"><path d="M50 3C50 3 9 36 9 61C9 77 23 85 36 80C41 78 45 76 47 73C46 84 42 92 33 97L67 97C58 92 54 84 53 73C55 76 59 78 64 80C77 85 91 77 91 61C91 36 50 3 50 3Z"/></symbol>
+<symbol id="s1" viewBox="0 0 100 100"><path d="M50 95C50 95 4 62 4 33C4 16 16 6 30 6C40 6 47 12 50 21C53 12 60 6 70 6C84 6 96 16 96 33C96 62 50 95 50 95Z"/></symbol>
+<symbol id="s2" viewBox="0 0 100 100"><path d="M50 2L85 50L50 98L15 50Z"/></symbol>
+<symbol id="s3" viewBox="0 0 100 100"><circle cx="50" cy="26" r="23"/><circle cx="24" cy="63" r="23"/><circle cx="76" cy="63" r="23"/><path d="M50 40L28 62L72 62Z"/><path d="M50 50L38 97L62 97Z"/></symbol>
+</defs></svg>
+<div id="bar">
+  <button id="rules">Rules</button><span class="sep">::</span>
+  <button id="undo">Undo</button>
+  <button id="redo">Redo</button><span class="sep">::</span>
+  <button id="new">New Game</button><span class="sep">::</span>
+  <button id="hint">Hint</button><span class="sep">::</span>
+  <button id="draw">Draw</button><button id="gameplay">Gameplay</button>
+  <button id="options">Options</button>
+</div>
+<div id="board"></div>
+<div id="foot"><span id="status"></span><span class="r"><span id="time">0:00</span> &nbsp;|&nbsp; <span id="moves">0</span> moves</span></div>
+<div id="msg"><div><h2 id="mt"></h2><p id="mp"></p><span id="mb"></span></div></div>
+
+<script>
+(() => {
+'use strict';
+const SUITS = ['♠','♥','♦','♣'];           // 0..3; hearts/diamonds red
+const RANKS = [null,'A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const suitOf = id => Math.floor(id/13);
+const rankOf = id => (id%13)+1;
+const isRed  = id => { const s=suitOf(id); return s===1||s===2; };
+
+let S;                 // game state
+let hist=[], redo=[];  // JSON snapshots
+let opts={autoFound:true,dealSpeed:3,moveSpeed:3,deck:'knoll'};
+const fac=v=>[2.2,1.5,1,0.5,0.12][Math.min(5,Math.max(1,v|0))-1];
+try{ Object.assign(opts, JSON.parse(localStorage.getItem('lbl-opts')||'{}')); }catch(e){}
+const CODE=['S','H','D','C'];
+function applyDeck(){
+  document.documentElement.style.setProperty('--ar', opts.deck==='knoll'?'1.45':'1.4');
+  document.body.classList.toggle('knoll',opts.deck==='knoll');
+}
+function preloadDeck(){ if(opts.deck!=='knoll') return; for(let id=0;id<52;id++){ const i=new Image(); i.src=`cards/${RANKS[rankOf(id)]}${CODE[suitOf(id)]}.png`; } }
+function saveOpts(){ try{ localStorage.setItem('lbl-opts',JSON.stringify(opts)); }catch(e){} }
+const BASE={aces:false,redeals:2,kings:false,draw:false};
+const PRESETS={
+  'La Belle Lucie':{...BASE},
+  'Trefoil':{...BASE,aces:true},
+  'Three Shuffles and a Draw':{...BASE,draw:true},
+  'The Fan':{...BASE,redeals:0,kings:true}
+};
+let gp={...BASE};
+try{ const sv=JSON.parse(localStorage.getItem('lbl-gp')||'{}'); if(sv.build!=='any') Object.assign(gp,sv); }catch(e){}   // a saved Shamrocks setup falls back to the standard game
+function saveGp(){ try{ localStorage.setItem('lbl-gp',JSON.stringify(gp)); }catch(e){} }
+function variantName(r){ for(const [n,v] of Object.entries(PRESETS)) if(Object.keys(BASE).every(k=>v[k]===r[k])) return n; return 'Custom rules'; }
+let drawMode=false;
+let cols=6;
+let startTime=0, elapsed=0, timerOn=false, won=false, dealing=false, dealToken=0;
+
+const NFAN = 18;
+function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+function dealInto(cards,R){
+  const fans = Array.from({length:NFAN},()=>[]);
+  let i=0, f=0;
+  while(i<cards.length){ fans[f++] = cards.slice(i,i+3); i+=3; }
+  return fans;
+}
+function newGame(){
+  const R={...gp};
+  let deck = shuffle([...Array(52).keys()]);
+  const found=[[],[],[],[]];
+  if(R.aces){ for(let su=0;su<4;su++) found[su]=[su*13]; deck=deck.filter(c=>c%13!==0); }  // Trefoil
+  S = { fans: dealInto(deck,R), found, redeals:R.redeals, moves:0, rules:R, drawUsed:false };
+  drawMode=false;
+  if(location.hash==='#gallery'){ // debug: show one of each interesting card
+    const g=[[0,1],[2,1],[3,1],[1,1],[0,11],[1,11],[3,12],[2,12],[1,13],[0,13],[1,10],[0,9],[2,8],[3,7],[1,6],[0,5],[2,3],[3,2]];
+    S.fans=g.map(([su,r])=>[su*13+r-1]);
+  }
+  hist=[]; redo=[]; elapsed=0; startTime=0; timerOn=false; won=false;
+  hideMsg(); dealAnim(()=>runAuto(afterMove));
+}
+
+/* ---------- rules ---------- */
+function canPlace(card, t, from){
+  if(t.k==='f'){
+    const p=S.found[t.i];
+    if(!p.length) return rankOf(card)===1;
+    const top=p[p.length-1];
+    return suitOf(top)===suitOf(card) && rankOf(card)===rankOf(top)+1;
+  }
+  const R=S.rules, p=S.fans[t.i];
+  if(!p.length){                                   // spaces: only a king may fill one, if that rule is on
+    return !!R.kings && rankOf(card)===13 && (from===undefined || S.fans[from].length>1);
+  }
+  const top=p[p.length-1];
+  return suitOf(top)===suitOf(card) && rankOf(top)===rankOf(card)+1;
+}
+function findTarget(card, fromFan){
+  for(let i=0;i<4;i++) if(canPlace(card,{k:'f',i})) return {k:'f',i};
+  for(let i=0;i<NFAN;i++) if(i!==fromFan && canPlace(card,{k:'t',i},fromFan)) return {k:'t',i};
+  return null;
+}
+function allMoves(){
+  const m=[];
+  S.fans.forEach((p,fi)=>{ if(!p.length) return;
+    const c=p[p.length-1];
+    for(let i=0;i<4;i++) if(canPlace(c,{k:'f',i})){ m.push({fi,t:{k:'f',i}}); break; }
+    for(let i=0;i<NFAN;i++) if(i!==fi && canPlace(c,{k:'t',i},fi)) m.push({fi,t:{k:'t',i}});
+  });
+  return m;
+}
+function dealAnim(done){
+  const tok=++dealToken; dealing=true; render(true);
+  // one card per fan, top-left to bottom-right, repeating until all cards are placed
+  const order=[];
+  for(let L=0;L<3;L++) for(let f=0;f<NFAN;f++) if(S.fans[f][L]!==undefined) order.push([f,L]);
+  const src=document.querySelector('.ph.redeal');
+  let k=0;
+  const step=()=>{
+    if(tok!==dealToken) return;
+    if(k>=order.length){
+      setTimeout(()=>{ if(tok!==dealToken) return; dealing=false; render(); if(done) done(); },300*fac(opts.dealSpeed));
+      return;
+    }
+    const [f,L]=order[k++];
+    const ts=document.querySelector(`.slot[data-k=t][data-i="${f}"]`);
+    const c=cardEl(S.fans[f][L],`calc(var(--off)*${L})`,false);
+    c.dataset.k='t'; c.dataset.i=f; ts.appendChild(c);
+    const a=src.getBoundingClientRect(), b=c.getBoundingClientRect();
+    c.style.zIndex=50;
+    c.animate([{transform:`translate(${a.left-b.left}px,${a.top-b.top}px) rotate(-6deg) scale(.96)`},{transform:'none'}],
+              {duration:280*fac(opts.dealSpeed),easing:'cubic-bezier(.2,.7,.3,1)'}).onfinish=()=>{c.style.zIndex='';};
+    setTimeout(step,50*fac(opts.dealSpeed));
+  };
+  step();
+}
+// Option: automatically play any exposed card that fits a foundation (part of the same undo step)
+function runAuto(done){
+  if(!opts.autoFound){ dealing=false; return done&&done(); }
+  const mv=allMoves().find(m=>m.t.k==='f');
+  if(!mv){ dealing=false; return done&&done(); }
+  dealing=true;
+  setTimeout(()=>{
+    const cs=document.querySelectorAll(`.slot[data-k=t][data-i="${mv.fi}"] .card`);
+    const from=cs.length?cs[cs.length-1].getBoundingClientRect():null;
+    const c=S.fans[mv.fi].pop(); S.found[mv.t.i].push(c);
+    render();
+    const fcs=document.querySelectorAll(`.slot[data-k=f][data-i="${mv.t.i}"] .card`);
+    const el=fcs[fcs.length-1];
+    if(el&&from){ const b=el.getBoundingClientRect(); el.style.zIndex=50;
+      el.animate([{transform:`translate(${from.left-b.left}px,${from.top-b.top}px)`},{transform:'none'}],{duration:240*fac(opts.moveSpeed),easing:'ease-out'}).onfinish=()=>{el.style.zIndex='';}; }
+    runAuto(done);
+  },200*fac(opts.moveSpeed));
+}
+function snapshot(){ hist.push(JSON.stringify(S)); redo=[]; }
+function startClock(){ if(!timerOn && !won){ timerOn=true; startTime=Date.now()-elapsed*1000; } }
+function doMove(fi,t){
+  snapshot(); startClock();
+  const c=S.fans[fi].pop();
+  (t.k==='f'?S.found[t.i]:S.fans[t.i]).push(c);
+  S.moves++;
+  render(); runAuto(afterMove);
+}
+function redeal(){
+  if(S.redeals<=0||dealing) return;
+  snapshot(); startClock();
+  const cards=[]; S.fans.forEach(f=>cards.push(...f));
+  shuffle(cards);
+  S.fans=dealInto(cards,S.rules); S.redeals--; S.moves++;
+  dealAnim(()=>runAuto(afterMove));
+}
+function afterMove(){
+  if(S.found.every(p=>p.length===13)){
+    won=true; timerOn=false;
+    showMsg('You won!',`Finished in ${fmt(elapsed)} with ${S.moves} moves.`,[['New Game',newGame]]);
+  } else if(!allMoves().length && S.redeals===0 && drawAvailable()){
+    showMsg('No more moves','Use Draw: pick any buried card and bring it to the top of its fan.',[['Draw',()=>{drawMode=true;render();}]]);
+  } else if(!allMoves().length && S.redeals===0){
+    showMsg('No more moves',`${S.found.reduce((a,p)=>a+p.length,0)} of 52 cards placed.`,
+      [['Undo',undo],['New Game',newGame]]);
+  }
+}
+function drawAvailable(){ return !!S.rules.draw && S.redeals===0 && !S.drawUsed; }
+function doDraw(fi,j){
+  snapshot(); startClock();
+  const c=S.fans[fi].splice(j,1)[0]; S.fans[fi].push(c);
+  S.drawUsed=true; drawMode=false; S.moves++;
+  render(); runAuto(afterMove);
+}
+function undo(){ if(!hist.length||dealing) return; drawMode=false; hideMsg(); redo.push(JSON.stringify(S)); S=JSON.parse(hist.pop()); render(); }
+function redoMove(){ if(!redo.length||dealing) return; drawMode=false; hist.push(JSON.stringify(S)); S=JSON.parse(redo.pop()); render(); afterMove(); }
+
+/* ---------- rendering ---------- */
+const L=28,C=50,R=72, T=16,B=84;
+const PIPS = {
+  2:[[C,T],[C,B]],3:[[C,T],[C,50],[C,B]],
+  4:[[L,T],[R,T],[L,B],[R,B]],5:[[L,T],[R,T],[C,50],[L,B],[R,B]],
+  6:[[L,T],[R,T],[L,50],[R,50],[L,B],[R,B]],
+  7:[[L,T],[R,T],[C,33],[L,50],[R,50],[L,B],[R,B]],
+  8:[[L,T],[R,T],[C,33],[L,50],[R,50],[C,67],[L,B],[R,B]],
+  9:[[L,T],[R,T],[L,38],[R,38],[C,50],[L,62],[R,62],[L,B],[R,B]],
+  10:[[L,T],[R,T],[C,27],[L,39],[R,39],[L,61],[R,61],[C,73],[L,B],[R,B]]
+};
+const use = s=>`<svg viewBox="0 0 100 100"><use href="#s${s}"/></svg>`;
+
+function figure(r,suit){
+  const D='#151515', skin='#f6d2ab', gold='#f1b21e', red='#cf2a27', blue='#1d3f95', hair='#d99a1c';
+  const head = {
+    13:`<path d="M23 25Q31 46 39 25Q31 32 23 25Z" fill="#ececec" stroke="${D}" stroke-width=".8"/>`,
+    12:'', 11:''}[r];
+  const hairBack = r===12 ? `<path d="M20 26Q16 8 31 9Q46 8 42 26L44 46L38 32L24 32L18 46Z" fill="${hair}" stroke="${D}" stroke-width=".8"/>` : '';
+  const hat = r===13 ? `<path d="M20 14L22 2L27 9L31 0L35 9L40 2L42 14Z" fill="${gold}" stroke="${D}" stroke-width=".9"/>`
+    : r===12 ? `<path d="M22 12L24 4L28 9L31 2L34 9L38 4L40 12Z" fill="${gold}" stroke="${D}" stroke-width=".9"/>`
+    : `<path d="M19 17Q30 -2 44 11L48 5L46 17Q31 10 19 19Z" fill="${blue}" stroke="${D}" stroke-width=".9"/><path d="M44 11Q52 2 54 14" fill="none" stroke="${red}" stroke-width="2"/>`;
+  const half = `
+    <path d="M1 76L4 48Q15 38 31 40Q47 38 58 48L61 76Z" fill="${red}" stroke="${D}" stroke-width=".9"/>
+    <path d="M1 76L4 48L15 44L13 74Z" fill="${blue}" stroke="${D}" stroke-width=".8"/>
+    <path d="M61 76L58 48L47 44L49 74Z" fill="${blue}" stroke="${D}" stroke-width=".8"/>
+    <path d="M23 41L39 41L41 76L21 76Z" fill="${gold}" stroke="${D}" stroke-width=".8"/>
+    <path d="M26 46L36 46M26 52L36 52M26 58L36 58M26 64L36 64" stroke="${D}" stroke-width=".7"/>
+    <path d="M14 44Q31 58 48 44L45 39Q31 49 17 39Z" fill="#fff" stroke="${D}" stroke-width=".8"/>
+    <rect x="27" y="31" width="8" height="9" fill="${skin}" stroke="${D}" stroke-width=".7"/>
+    ${hairBack}
+    <ellipse cx="31" cy="22" rx="8.5" ry="10" fill="${skin}" stroke="${D}" stroke-width=".9"/>
+    ${r===12?`<path d="M22 20Q31 8 40 20Q31 14 22 20Z" fill="${hair}"/>`:''}
+    <circle cx="27.5" cy="21" r="1.1" fill="${D}"/><circle cx="34.5" cy="21" r="1.1" fill="${D}"/>
+    <path d="M28 28Q31 30 34 28" fill="none" stroke="${D}" stroke-width=".8"/>
+    ${head}${hat}
+    <g style="color:inherit"><use href="#s${suit}" x="44" y="56" width="13" height="13" fill="currentColor"/></g>`;
+  return `<svg viewBox="0 0 62 100" preserveAspectRatio="none">
+    <defs><clipPath id="ct${r}${suit}"><polygon points="0,0 62,0 62,36 0,64"/></clipPath></defs>
+    <g clip-path="url(#ct${r}${suit})"><g transform="translate(31 0) scale(1.12) translate(-31 -7)">${half}</g></g>
+    <g transform="rotate(180 31 50)"><g clip-path="url(#ct${r}${suit})"><g transform="translate(31 0) scale(1.12) translate(-31 -7)">${half}</g></g></g>
+    <line x1="0" y1="64" x2="62" y2="36" stroke="${D}" stroke-width="1"/>
+  </svg>`;
+}
+const SPADE_D="M50 3C50 3 9 36 9 61C9 77 23 85 36 80C41 78 45 76 47 73C46 84 42 92 33 97L67 97C58 92 54 84 53 73C55 76 59 78 64 80C77 85 91 77 91 61C91 36 50 3 50 3Z";
+function aceSpades(){
+  const side=`<path d="M46 14C30 8 12 18 12 36C12 50 22 56 30 50C20 48 18 38 24 30C30 22 40 24 46 30" fill="none" stroke="#000" stroke-width="3"/>
+    <path d="M44 100C30 104 14 98 10 86C8 78 14 72 22 74C14 80 18 90 30 90C38 90 42 86 44 80" fill="none" stroke="#000" stroke-width="3"/>
+    <circle cx="14" cy="60" r="3" fill="#000"/><circle cx="20" cy="104" r="2.5" fill="#000"/>`;
+  return `<svg viewBox="0 0 100 120" preserveAspectRatio="xMidYMid meet">
+    ${side}<g transform="translate(100 0) scale(-1 1)">${side}</g>
+    <g transform="translate(9 6) scale(.82 1.0)"><path d="${SPADE_D}" fill="#000"/></g>
+    <g transform="translate(9 6) scale(.82 1.0)"><path d="${SPADE_D}" fill="none" stroke="#fff" stroke-width="2.5" transform="translate(50 50) scale(.78) translate(-50 -50)"/></g>
+    <circle cx="50" cy="56" r="11" fill="#fff"/><circle cx="50" cy="56" r="7" fill="#000"/><circle cx="50" cy="56" r="3" fill="#fff"/>
+    <path d="M50 8L53 18L50 22L47 18Z" fill="#000"/>
+    <path d="M44 100L50 112L56 100Z" fill="#000"/>
+  </svg>`;
+}
+function cardEl(id, left, isTop){
+  const r=rankOf(id), si=suitOf(id);
+  const d=document.createElement('div');
+  d.className='card '+(isRed(id)?'red':'blk')+(isTop?' top-card':'');
+  d.style.left=left;
+  d.dataset.id=id;
+  if(opts.deck==='knoll'){
+    d.classList.add('img');
+    d.innerHTML=`<img draggable="false" alt="" src="cards/${RANKS[r]}${CODE[si]}.png">`;
+    return d;
+  }
+  const idx=`<b>${RANKS[r]}</b>${use(si)}`;
+  let h=`<div class="idx">${idx}</div>`;
+  if(r>=11){
+    h+=`<div class="court">${figure(r,si)}</div>`;
+  } else if(r===1){
+    h+= si===0 ? `<div class="ace-sp">${aceSpades()}</div>`
+               : `<div class="pip ace" style="left:50%;top:50%">${use(si)}</div>`;
+  } else {
+    h+=PIPS[r].map(([x,y])=>`<div class="pip${y>50?' f':''}" style="left:${x}%;top:${y}%">${use(si)}</div>`).join('');
+  }
+  h+=`<div class="idx br">${idx}</div>`;
+  d.innerHTML=h;
+  return d;
+}
+function slot(kind,i){
+  const el=document.createElement('div'); el.className='slot'; el.dataset.k=kind; el.dataset.i=i; return el;
+}
+function render(empty){
+  const b=document.getElementById('board'); b.innerHTML='';
+  const top=document.createElement('div'); top.className='grid top';
+  // redeal marker
+  const rs=slot('r',0); const ph=document.createElement('div');
+  ph.className='ph redeal'+(S.redeals>0?'':' off');
+  ph.innerHTML=`REDEAL<small>${S.redeals} left</small>`;
+  ph.onclick=()=>{ if(S.redeals>0) redeal(); };
+  rs.appendChild(ph); top.appendChild(rs);
+  for(let i=0;i<4;i++){
+    const fs=slot('f',i); const p=S.found[i];
+    const ph=document.createElement('div'); ph.className='ph'; ph.textContent='A'; ph.dataset.k='f'; ph.dataset.i=i;
+    fs.appendChild(ph);
+    // show only the top card of each foundation
+    if(p.length>1){ const u=cardEl(p[p.length-2],'0',false); u.dataset.k='f'; u.dataset.i=i; fs.appendChild(u); } // card underneath, so the pile never looks empty mid-animation
+    if(p.length){ const c=cardEl(p[p.length-1],'0',false); c.dataset.k='f'; c.dataset.i=i; fs.appendChild(c); }
+    top.appendChild(fs);
+  }
+  if(cols===6) top.appendChild(slot('x',0));
+  b.appendChild(top);
+  const g=document.createElement('div'); g.className='grid';
+  for(let i=0;i<NFAN;i++){
+    const ts=slot('t',i); const p=S.fans[i];
+    if(!p.length){ const ph=document.createElement('div'); ph.className='ph'; ph.style.visibility=(S.rules.kings&&!empty)?'visible':'hidden'; ts.appendChild(ph); }
+    (empty?[]:p).forEach((id,j)=>{
+      const c=cardEl(id,`calc(var(--off)*${j})`,j===p.length-1);
+      c.dataset.k='t'; c.dataset.i=i;
+      if(j===p.length-1) c.addEventListener('pointerdown',onDown);
+      else if(drawMode) c.addEventListener('click',()=>{ if(!dealing) doDraw(i,j); });
+      ts.appendChild(c);
+    });
+    ts.dataset.k='t'; ts.dataset.i=i;
+    g.appendChild(ts);
+  }
+  b.appendChild(g);
+  b.classList.toggle('drawmode',drawMode);
+  const db=document.getElementById('draw'); db.style.display=S.rules.draw?'':'none'; db.previousElementSibling.style.display=S.rules.draw?'':'none';
+  db.disabled=!drawAvailable(); db.textContent=drawMode?'Cancel Draw':'Draw';
+  document.getElementById('undo').disabled=!hist.length;
+  document.getElementById('redo').disabled=!redo.length;
+  document.getElementById('moves').textContent=S.moves;
+  const placed=S.found.reduce((a,p)=>a+p.length,0);
+  document.getElementById('status').textContent=`${variantName(S.rules)}  ·  ${placed} / 52 placed  ·  ${S.redeals} redeal${S.redeals===1?'':'s'} left`;
+}
+
+/* ---------- input: tap to auto-play, drag to place ---------- */
+let drag=null;
+function onDown(e){
+  if(won||dealing) return;
+  const el=e.currentTarget; const fi=+el.dataset.i;
+  const r=el.getBoundingClientRect();
+  drag={el,fi,id:+el.dataset.id,sx:e.clientX,sy:e.clientY,ox:r.left,oy:r.top,moved:false,pid:e.pointerId};
+  el.setPointerCapture(e.pointerId);
+  el.addEventListener('pointermove',onMove);
+  el.addEventListener('pointerup',onUp);
+  el.addEventListener('pointercancel',onUp);
+}
+function onMove(e){
+  if(!drag) return;
+  const dx=e.clientX-drag.sx, dy=e.clientY-drag.sy;
+  if(!drag.moved && Math.hypot(dx,dy)<6) return;
+  if(!drag.moved){ drag.moved=true; drag.el.classList.add('drag'); markTargets(true); }
+  drag.el.style.transform=`translate(${dx}px,${dy}px)`;
+}
+function targetAt(x,y){
+  const el=drag.el; el.style.visibility='hidden';
+  let u=document.elementFromPoint(x,y);
+  el.style.visibility='';
+  // fall back to nearest valid slot by card centre if finger is slightly off
+  let t=null;
+  while(u && u!==document.body){
+    if(u.dataset && (u.dataset.k==='t'||u.dataset.k==='f') && u.dataset.i!==undefined){ t={k:u.dataset.k,i:+u.dataset.i}; break; }
+    u=u.parentElement;
+  }
+  return t;
+}
+function onUp(e){
+  if(!drag) return;
+  const d=drag; drag=null;
+  d.el.removeEventListener('pointermove',onMove);
+  d.el.removeEventListener('pointerup',onUp);
+  d.el.removeEventListener('pointercancel',onUp);
+  markTargets(false);
+  if(!d.moved){                                 // tap
+    const t=findTarget(d.id,d.fi);
+    if(t) doMove(d.fi,t); else { shake(d.el); }
+    return;
+  }
+  drag=d; const t=targetAt(e.clientX,e.clientY); drag=null;
+  if(t && !(t.k==='t'&&t.i===d.fi) && canPlace(d.id,t,d.fi)){ doMove(d.fi,t); return; }
+  d.el.classList.remove('drag'); d.el.classList.add('snap'); d.el.style.transform='';
+  setTimeout(()=>d.el.classList.remove('snap'),200);
+}
+function markTargets(on){
+  document.querySelectorAll('.hint').forEach(n=>n.classList.remove('hint'));
+  if(!on||!drag) return;
+  for(let i=0;i<4;i++) if(canPlace(drag.id,{k:'f',i})) document.querySelector(`.slot[data-k=f][data-i="${i}"] .ph`)?.classList.add('hint');
+  for(let i=0;i<NFAN;i++) if(i!==drag.fi && canPlace(drag.id,{k:'t',i},drag.fi)){
+    const cs=document.querySelectorAll(`.slot[data-k=t][data-i="${i}"] .card`);
+    (cs.length?cs[cs.length-1]:document.querySelector(`.slot[data-k=t][data-i="${i}"] .ph`))?.classList.add('hint');
+  }
+}
+function shake(el){
+  el.animate([{transform:'translateX(0)'},{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'translateX(0)'}],{duration:180});
+}
+function hint(){
+  if(dealing) return;
+  const m=allMoves();
+  document.querySelectorAll('.hint').forEach(n=>n.classList.remove('hint'));
+  if(!m.length){ if(S.redeals>0) document.querySelector('.ph.redeal').classList.add('hint'); return; }
+  const mv=m[0];
+  const cs=document.querySelectorAll(`.slot[data-k=t][data-i="${mv.fi}"] .card`); cs[cs.length-1]?.classList.add('hint');
+  setTimeout(()=>document.querySelectorAll('.hint').forEach(n=>n.classList.remove('hint')),1500);
+}
+
+/* ---------- chrome ---------- */
+function fmt(s){ s=Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+setInterval(()=>{ if(timerOn){ elapsed=(Date.now()-startTime)/1000; document.getElementById('time').textContent=fmt(elapsed);} else document.getElementById('time').textContent=fmt(elapsed); },250);
+function showMsg(t,p,btns){
+  document.getElementById('mt').textContent=t; document.getElementById('mp').textContent=p;
+  const mb=document.getElementById('mb'); mb.innerHTML='';
+  btns.forEach(([l,f],i)=>{const b=document.createElement('button'); b.textContent=l; if(i&&l!=='New Game') b.className='sec'; b.onclick=()=>{hideMsg();f();}; mb.appendChild(b);});
+  const c=document.createElement('button'); c.textContent='Close'; c.className='sec'; c.onclick=hideMsg; mb.appendChild(c);
+  document.getElementById('msg').classList.add('show');
+}
+function hideMsg(){ document.getElementById('msg').classList.remove('show'); }
+document.getElementById('undo').onclick=undo;
+document.getElementById('redo').onclick=redoMove;
+document.getElementById('hint').onclick=hint;
+document.getElementById('gameplay').onclick=()=>{
+  showMsg('Gameplay','',[['New game with these rules',newGame]]);
+  const mp=document.getElementById('mp');
+  const lab='display:flex;gap:10px;align-items:center;margin-top:12px;color:#111;font-size:16px;text-align:left';
+  mp.innerHTML=`<div style="${lab};margin-top:0"><span style="width:120px">Variant</span><select id="gV" style="flex:1;font-size:16px;padding:4px"></select></div>
+    <label style="${lab}"><input type="checkbox" id="gA" style="width:20px;height:20px"> Aces start on the foundations (Trefoil, 16 fans)</label>
+    <div style="${lab}"><span style="width:120px">Redeals</span><select id="gR" style="font-size:16px;padding:4px"><option>0</option><option>1</option><option>2</option><option>3</option></select></div>
+    <label style="${lab}"><input type="checkbox" id="gK" style="width:20px;height:20px"> A king may fill an empty fan</label>
+    <label style="${lab}"><input type="checkbox" id="gD" style="width:20px;height:20px"> A final draw after the last redeal</label>
+    <p style="margin:14px 0 0;font-size:13px;color:#666">Changes apply to the next new game.</p>`;
+  const V=document.getElementById('gV'), A=document.getElementById('gA'), Rd=document.getElementById('gR'), K=document.getElementById('gK'), D=document.getElementById('gD');
+  let forceCustom=false;   // lets "Custom rules" stay selected even while the rules still match a preset
+  const sync=()=>{ A.checked=gp.aces; Rd.value=gp.redeals; K.checked=gp.kings; D.checked=gp.draw;
+    const n=forceCustom?'Custom rules':variantName(gp); V.innerHTML=[...Object.keys(PRESETS),'Custom rules'].map(x=>`<option${x===n?' selected':''}>${x}</option>`).join(''); };
+  sync();
+  V.onchange=()=>{ if(PRESETS[V.value]){ forceCustom=false; gp={...PRESETS[V.value]}; saveGp(); } else forceCustom=true; sync(); };
+  const upd=()=>{ forceCustom=false; gp={aces:A.checked,redeals:+Rd.value,kings:K.checked,draw:D.checked}; saveGp(); sync(); };
+  [A,Rd,K,D].forEach(e=>e.onchange=upd);
+};
+document.getElementById('draw').onclick=()=>{ if(dealing||!drawAvailable()) return; drawMode=!drawMode; render(); };
+document.getElementById('options').onclick=()=>{
+  showMsg('Options','',[]);
+  const mp=document.getElementById('mp');
+  const row=(id,label)=>`<div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">${label}</span><span style="color:#777;font-size:13px">Slow</span><input type="range" id="${id}" min="1" max="5" step="1" style="flex:1;min-width:140px"><span style="color:#777;font-size:13px">Fast</span></div>`;
+  mp.innerHTML='<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer"><input type="checkbox" id="oAuto" style="width:20px;height:20px"> Auto-move cards to the foundations</label>'
+    +row('oDeal','Deal speed')+row('oMove','Move speed')
+    +'<div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">Card faces</span><select id="oDeck" style="flex:1;font-size:16px;padding:4px"><option value="knoll">Byron Knoll deck</option><option value="drawn">Simple (drawn)</option></select></div><p style="margin:8px 0 0;font-size:12px;color:#777;text-align:left">Knoll deck: public-domain vector playing cards by Byron Knoll.</p>';
+  const cb=document.getElementById('oAuto'); cb.checked=opts.autoFound;
+  cb.onchange=()=>{ opts.autoFound=cb.checked; saveOpts(); if(cb.checked && !dealing) runAuto(afterMove); };
+  const d=document.getElementById('oDeal'), m=document.getElementById('oMove');
+  d.value=opts.dealSpeed; m.value=opts.moveSpeed;
+  const dk=document.getElementById('oDeck'); dk.value=opts.deck;
+  dk.onchange=()=>{ opts.deck=dk.value; saveOpts(); applyDeck(); preloadDeck(); if(!dealing) render(); };
+  d.oninput=()=>{ opts.dealSpeed=+d.value; saveOpts(); };
+  m.oninput=()=>{ opts.moveSpeed=+m.value; saveOpts(); };
+};
+document.getElementById('new').onclick=()=>{ if(S.moves>0 && !won) showMsg('New game?','Abandon the current game?',[['New Game',newGame]]); else newGame(); };
+document.getElementById('rules').onclick=()=>showMsg('La Belle Lucie',
+ 'Foundations: start each with an ace and build up in suit to the king. Tableau: build down in suit; only the top card of a fan can be played, and emptied fans stay empty. Redeal: gather the fans, shuffle and deal again in threes. Tap a card to auto-play it, or drag it. Use the Gameplay menu for variants (Trefoil, Three Shuffles and a Draw, The Fan) — current: '+variantName(S.rules)+'.',[]);
+// layout follows the device: 6 columns in landscape, 5 in portrait; re-flows on rotation / resize
+function layout(){
+  const c=(innerWidth/innerHeight<1)?5:6, rows=1+Math.ceil(NFAN/c), root=document.documentElement.style;
+  root.setProperty('--cols',c); root.setProperty('--hdiv',(rows*1.4+0.3).toFixed(2));
+  if(c!==cols){ cols=c; if(S && !dealing && !drag) render(); }
+}
+let lt; const relayout=()=>{ clearTimeout(lt); lt=setTimeout(layout,60); };
+addEventListener('resize',relayout); addEventListener('orientationchange',relayout);
+['gesturestart','gesturechange'].forEach(e=>document.addEventListener(e,ev=>ev.preventDefault()));
+document.addEventListener('dblclick',ev=>ev.preventDefault());
+if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){ addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); }
+layout(); applyDeck(); preloadDeck();
+newGame();
+})();
+</script>
+</body>
+</html>

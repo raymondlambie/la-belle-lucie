@@ -543,7 +543,9 @@ function onUp(e){
     const done=()=>{ d.group.forEach(n=>{n.classList.remove('drag'); n.classList.add('snap'); n.style.transform='';}); setTimeout(()=>d.group.forEach(n=>n.classList.remove('snap')),200); };
     if(!d.moved) return;
     drag=d; const t=targetAt(e.clientX,e.clientY); drag=null;
-    if(t && t.k==='t' && t.i!==d.fi && S.fans[t.i].length===0){ moveStack(d.fi,t.i); return; }
+    let to=-1;
+    for(let i=0;i<NFAN;i++){ if(i===d.fi||S.fans[i].length) continue; const q=document.querySelector(`.slot[data-k=t][data-i="${i}"]`).getBoundingClientRect(); if(e.clientX>=q.left&&e.clientX<=q.left+q.width*0.85&&e.clientY>=q.top&&e.clientY<=q.bottom){ to=i; break; } }
+    if(to>=0){ moveStack(d.fi,to); return; }
     done(); return;
   }
   if(!d.moved){                                 // tap

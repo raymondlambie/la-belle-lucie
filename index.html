@@ -227,7 +227,7 @@ function newGame(){
 }
 
 /* ---------- rules ---------- */
-function canPlace(card, t, from){
+function canPlace(card, t, from, drop){
   if(t.k==='f'){
     const p=S.found[t.i];
     if(!p.length) return rankOf(card)===1;
@@ -236,7 +236,7 @@ function canPlace(card, t, from){
   }
   const R=S.rules, p=S.fans[t.i];
   if(!p.length){                                   // spaces: only a king may fill one, if that rule is on
-    return !!R.kings && rankOf(card)===13 && (from===undefined || S.fans[from].length>1);
+    return (!!R.kings||(drop&&!!opts.kingStack)) && rankOf(card)===13 && (from===undefined || drop || S.fans[from].length>1);
   }
   const top=p[p.length-1];
   return suitOf(top)===suitOf(card) && rankOf(top)===rankOf(card)+1;
@@ -564,9 +564,14 @@ function onUp(e){
     return;
   }
   drag=d; const t=targetAt(e.clientX,e.clientY); drag=null;
-  if(t && !(t.k==='t'&&t.i===d.fi) && canPlace(d.id,t,d.fi)){ doMove(d.fi,t); return; }
+  if(t && !(t.k==='t'&&t.i===d.fi) && canPlace(d.id,t,d.fi,true)){ doMove(d.fi,t); return; }
+  if(rankOf(d.id)===13){ const to=emptyAt(e.clientX,e.clientY,d.fi); if(to>=0 && canPlace(d.id,{k:'t',i:to},d.fi,true)){ doMove(d.fi,{k:'t',i:to}); return; } }
   d.el.classList.remove('drag'); d.el.classList.add('snap'); d.el.style.transform='';
   setTimeout(()=>{ d.el.classList.remove('snap'); const sl=d.el.closest('.slot'); if(sl) sl.style.zIndex=sl.dataset.z||''; },200);
+}
+function emptyAt(x,y,excl){
+  for(let i=0;i<NFAN;i++){ if(i===excl||S.fans[i].length) continue; const q=document.querySelector(`.slot[data-k=t][data-i="${i}"]`).getBoundingClientRect(); if(x>=q.left&&x<=q.left+q.width*0.85&&y>=q.top&&y<=q.bottom) return i; }
+  return -1;
 }
 function moveStack(from,to,j=0){
   snapshot(); startClock();
@@ -579,7 +584,7 @@ function markTargets(on){
   if(!on||!drag) return;
   if(drag.group){ for(let i=0;i<NFAN;i++) if(i!==drag.fi && S.fans[i].length===0) document.querySelector(`.slot[data-k=t][data-i="${i}"] .ph`)?.classList.add('hint'); return; }
   for(let i=0;i<4;i++) if(canPlace(drag.id,{k:'f',i})) document.querySelector(`.slot[data-k=f][data-i="${i}"] .ph`)?.classList.add('hint');
-  for(let i=0;i<NFAN;i++) if(i!==drag.fi && canPlace(drag.id,{k:'t',i},drag.fi)){
+  for(let i=0;i<NFAN;i++) if(i!==drag.fi && canPlace(drag.id,{k:'t',i},drag.fi,true)){
     const cs=document.querySelectorAll(`.slot[data-k=t][data-i="${i}"] .card`);
     (cs.length?cs[cs.length-1]:document.querySelector(`.slot[data-k=t][data-i="${i}"] .ph`))?.classList.add('hint');
   }

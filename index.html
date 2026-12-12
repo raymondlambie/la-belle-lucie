@@ -484,7 +484,7 @@ function render(empty){
       else if(opts.moveStack) c.addEventListener('pointerdown',onDown);
       ts.appendChild(c);
     });
-    ts.dataset.k='t'; ts.dataset.i=i; ts.style.zIndex=p.length?2:0;
+    ts.dataset.k='t'; ts.dataset.i=i; ts.style.zIndex=p.length?2:0; ts.dataset.z=ts.style.zIndex;
     g.appendChild(ts);
   }
   b.appendChild(g);
@@ -517,7 +517,7 @@ function onMove(e){
   if(!drag) return;
   const dx=e.clientX-drag.sx, dy=e.clientY-drag.sy;
   if(!drag.moved && Math.hypot(dx,dy)<6) return;
-  if(!drag.moved){ drag.moved=true; (drag.group||[drag.el]).forEach(n=>n.classList.add('drag')); markTargets(true); }
+  if(!drag.moved){ drag.moved=true; (drag.group||[drag.el]).forEach(n=>n.classList.add('drag')); const sl=drag.el.closest('.slot'); if(sl) sl.style.zIndex=1000; markTargets(true); }
   (drag.group||[drag.el]).forEach(n=>n.style.transform=`translate(${dx}px,${dy}px)`);
 }
 function targetAt(x,y){
@@ -540,7 +540,7 @@ function onUp(e){
   d.el.removeEventListener('pointercancel',onUp);
   markTargets(false);
   if(d.group){
-    const done=()=>{ d.group.forEach(n=>{n.classList.remove('drag'); n.classList.add('snap'); n.style.transform='';}); setTimeout(()=>d.group.forEach(n=>n.classList.remove('snap')),200); };
+    const done=()=>{ d.group.forEach(n=>{n.classList.remove('drag'); n.classList.add('snap'); n.style.transform='';}); setTimeout(()=>{ d.group.forEach(n=>n.classList.remove('snap')); const sl=d.el.closest('.slot'); if(sl) sl.style.zIndex=sl.dataset.z||''; },200); };
     if(!d.moved) return;
     drag=d; const t=targetAt(e.clientX,e.clientY); drag=null;
     let to=-1;
@@ -556,7 +556,7 @@ function onUp(e){
   drag=d; const t=targetAt(e.clientX,e.clientY); drag=null;
   if(t && !(t.k==='t'&&t.i===d.fi) && canPlace(d.id,t,d.fi)){ doMove(d.fi,t); return; }
   d.el.classList.remove('drag'); d.el.classList.add('snap'); d.el.style.transform='';
-  setTimeout(()=>d.el.classList.remove('snap'),200);
+  setTimeout(()=>{ d.el.classList.remove('snap'); const sl=d.el.closest('.slot'); if(sl) sl.style.zIndex=sl.dataset.z||''; },200);
 }
 function moveStack(from,to){
   snapshot(); startClock();

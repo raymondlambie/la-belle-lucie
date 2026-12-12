@@ -121,7 +121,14 @@ function applyDeck(){
   document.body.classList.toggle('knoll',opts.deck==='knoll');
   if(typeof layout==='function') layout();
 }
-function preloadDeck(){ if(opts.deck!=='knoll') return; for(let id=0;id<52;id++){ const i=new Image(); i.src=`cards/${RANKS[rankOf(id)]}${CODE[suitOf(id)]}.png`; } }
+// One long-lived <img> per card: re-drawing the board re-uses the already-decoded picture, so cards never blink on a tap.
+const imgPool={};
+function cardImg(id){
+  let i=imgPool[id];
+  if(!i){ i=new Image(); i.alt=''; i.draggable=false; i.decoding='sync'; i.src=`cards/${RANKS[rankOf(id)]}${CODE[suitOf(id)]}.png`; imgPool[id]=i; }
+  return i;
+}
+function preloadDeck(){ if(opts.deck!=='knoll') return; for(let id=0;id<52;id++){ const i=cardImg(id); if(i.decode) i.decode().catch(()=>{}); } }
 function saveOpts(){ try{ localStorage.setItem('lbl-opts',JSON.stringify(opts)); }catch(e){} }
 const BASE={aces:false,redeals:2,kings:false,draw:false};
 const PRESETS={
@@ -337,7 +344,7 @@ function cardEl(id, left, isTop){
   d.dataset.id=id;
   if(opts.deck==='knoll'){
     d.classList.add('img');
-    d.innerHTML=`<img draggable="false" alt="" src="cards/${RANKS[r]}${CODE[si]}.png">`;
+    d.appendChild(cardImg(id));
     return d;
   }
   const idx=`<b>${RANKS[r]}</b>${use(si)}`;

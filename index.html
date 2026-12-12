@@ -409,9 +409,19 @@ function render(empty){
   const top=document.createElement('div'); top.className='grid top';
   // redeal marker
   const rs=slot('r',0); const ph=document.createElement('div');
-  ph.className='ph redeal'+(S.redeals>0?'':' off');
-  ph.innerHTML=`REDEAL<small>${S.redeals} left</small>`;
-  ph.onclick=()=>{ if(S.redeals>0) redeal(); };
+  if(S.redeals>0){
+    ph.className='ph redeal';
+    ph.innerHTML=`REDEAL<small>${S.redeals} left</small>`;
+    ph.onclick=()=>redeal();
+  } else if(drawAvailable()){
+    ph.className='ph redeal'+(drawMode?' hint':'');
+    ph.textContent='DRAW';
+    ph.onclick=()=>{ if(dealing) return; drawMode=!drawMode; render(); };
+  } else {
+    ph.className='ph redeal'; ph.style.textAlign='center';
+    ph.innerHTML='NEW<br>GAME';
+    ph.onclick=()=>document.getElementById('new').click();
+  }
   rs.appendChild(ph); top.appendChild(rs);
   for(let i=0;i<4;i++){
     const fs=slot('f',i); const p=S.found[i];

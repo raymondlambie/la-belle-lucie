@@ -30,7 +30,10 @@
     display:flex;flex-direction:column;
     padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
-  #bar{overflow-x:auto;display:flex;align-items:center;justify-content:center;gap:6px;background:#000;color:#ddd;height:44px;flex:none;font-weight:700;font-size:15px}
+  #bar{display:flex;align-items:center;background:#000;color:#ddd;height:44px;flex:none;font-weight:700;font-size:15px}
+  #menu{flex:1;min-width:0;overflow-x:auto;display:flex;align-items:center;justify-content:center;gap:6px;height:100%;scrollbar-width:none}
+  #menu::-webkit-scrollbar{display:none}
+  #info{flex:none;display:flex;gap:14px;padding:0 16px 0 8px;color:#ddd;font-weight:600;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
   #bar button{white-space:nowrap;background:none;border:0;color:#eee;font:inherit;padding:10px 12px;cursor:pointer}
   #bar button:disabled{color:#666}
   #bar .sep{color:#555}
@@ -83,8 +86,6 @@
   #msg tr.all td{font-weight:700;background:#e8eee6}
   #msg button{font:700 16px inherit;padding:10px 20px;border-radius:8px;border:0;background:#1f6b2c;color:#fff;margin:0 4px;cursor:pointer}
   #msg button.sec{background:#888}
-  #foot{display:flex;justify-content:space-between;align-items:center;background:#000;color:#bbb;height:34px;flex:none;padding:0 18px;font-size:14px}
-  #foot span.r{color:#ddd}
 </style>
 </head>
 <body>
@@ -94,7 +95,7 @@
 <symbol id="s2" viewBox="0 0 100 100"><path d="M50 2L85 50L50 98L15 50Z"/></symbol>
 <symbol id="s3" viewBox="0 0 100 100"><circle cx="50" cy="26" r="23"/><circle cx="24" cy="63" r="23"/><circle cx="76" cy="63" r="23"/><path d="M50 40L28 62L72 62Z"/><path d="M50 50L38 97L62 97Z"/></symbol>
 </defs></svg>
-<div id="bar">
+<div id="bar"><div id="menu">
   <button id="rules">Rules</button><span class="sep">::</span>
   <button id="undo">Undo</button>
   <button id="redo">Redo</button><span class="sep">::</span>
@@ -102,9 +103,8 @@
   <button id="hint">Hint</button><span class="sep">::</span>
   <button id="draw">Draw</button><button id="gameplay">Gameplay</button>
   <button id="options">Options</button><button id="stats">Stats</button>
-</div>
+</div><div id="info"><span id="placed">0/52</span><span><span id="moves">0</span> moves</span><span id="time">0:00</span></div></div>
 <div id="board"></div>
-<div id="foot"><span id="status"></span><span class="r"><span id="time">0:00</span> &nbsp;|&nbsp; <span id="moves">0</span> moves</span></div>
 <div id="msg"><div><h2 id="mt"></h2><p id="mp"></p><span id="mb"></span></div></div>
 
 <script>
@@ -447,7 +447,7 @@ function render(empty){
   document.getElementById('redo').disabled=!redo.length;
   document.getElementById('moves').textContent=S.moves;
   const placed=S.found.reduce((a,p)=>a+p.length,0);
-  document.getElementById('status').textContent=`${variantName(S.rules)}  ·  ${placed} / 52 placed  ·  ${S.redeals} redeal${S.redeals===1?'':'s'} left`;
+  document.getElementById('placed').textContent=`${placed} / 52`;
 }
 
 /* ---------- input: tap to auto-play, drag to place ---------- */

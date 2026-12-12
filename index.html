@@ -56,10 +56,11 @@
         box-shadow:0 1px 2px rgba(0,0,0,.55);border:1px solid #8c8c8c;font-family:Verdana,Geneva,"DejaVu Sans",sans-serif;touch-action:none;overflow:hidden}
   .card.red{color:#e5201b}.card.blk{color:#000}
   .card.top-card{cursor:grab}
-  .card.drag{z-index:1000;box-shadow:0 10px 24px rgba(0,0,0,.6);cursor:grabbing;transition:none;overflow:hidden}
+  .card.drag{will-change:transform;z-index:1000;box-shadow:0 10px 24px rgba(0,0,0,.6);cursor:grabbing;transition:none;overflow:hidden}
   .card.back{background:repeating-linear-gradient(45deg,#1d3f95 0 5px,#2b55bd 5px 10px);border:calc(var(--cw)*0.04) solid #fff;box-shadow:0 1px 2px rgba(0,0,0,.6),2px 2px 0 -1px #ddd,4px 4px 0 -2px #bbb}
   body.knoll .card.img{background:transparent;border:0;box-shadow:none;overflow:visible;filter:drop-shadow(calc(var(--cw)*-0.02) calc(var(--cw)*0.01) calc(var(--cw)*0.025) rgba(0,0,0,.5)) drop-shadow(0 0 1px rgba(0,0,0,.3))}
   body.knoll .card.img img{width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
+  body.knoll .card.drag.grp{filter:none;box-shadow:-2px 0 4px rgba(0,0,0,.4)}
   body.knoll .card.drag{filter:drop-shadow(0 10px 14px rgba(0,0,0,.55))}
   .card.snap{transition:transform .15s}
   .card.hint{outline:3px solid #ffe066}
@@ -130,7 +131,7 @@ const isRed  = id => { const s=suitOf(id); return s===1||s===2; };
 let S;                 // game state
 let pan=0, panDrag=null, panRaf=0;
 let hist=[], redo=[];  // JSON snapshots
-let opts={autoFound:true,moveStack:false,panTable:false,dealSpeed:3,moveSpeed:3,deck:'knoll'};
+let opts={autoFound:true,moveStack:false,kingStack:false,panTable:false,dealSpeed:3,moveSpeed:3,deck:'knoll'};
 const fac=v=>[2.2,1.5,1,0.5,0.12][Math.min(5,Math.max(1,v|0))-1];
 try{ Object.assign(opts, JSON.parse(localStorage.getItem('lbl-opts')||'{}')); }catch(e){}
 const CODE=['S','H','D','C'];
@@ -481,7 +482,7 @@ function render(empty){
       c.dataset.k='t'; c.dataset.i=i;
       if(j===p.length-1) c.addEventListener('pointerdown',onDown);
       else if(drawMode) c.addEventListener('click',()=>{ if(!dealing) doDraw(i,j); });
-      else if(opts.moveStack) c.addEventListener('pointerdown',onDown);
+      else if(opts.moveStack||kingGrab(id,j)) c.addEventListener('pointerdown',onDown);
       ts.appendChild(c);
     });
     ts.dataset.k='t'; ts.dataset.i=i; ts.style.zIndex=p.length?2:0; ts.dataset.z=ts.style.zIndex;
@@ -501,13 +502,16 @@ function render(empty){
 
 /* ---------- input: tap to auto-play, drag to place ---------- */
 let drag=null;
+function kingGrab(id,j){ return !!(opts.kingStack && S.rules.kings && rankOf(id)===13 && j>0); }
 function onDown(e){
   if(won||dealing) return;
   const el=e.currentTarget; const fi=+el.dataset.i;
   const r=el.getBoundingClientRect();
   const isTop=el.classList.contains('top-card');
-  const group=isTop?null:[...el.parentElement.querySelectorAll('.card')];
-  drag={el,fi,id:+el.dataset.id,group,sx:e.clientX,sy:e.clientY,ox:r.left,oy:r.top,moved:false,pid:e.pointerId};
+  let group=null, gi=0;
+  if(!isTop){ const all=[...el.parentElement.querySelectorAll('.card')]; const j=all.indexOf(el);
+    if(kingGrab(+el.dataset.id,j)){ group=all.slice(j); gi=j; } else if(opts.moveStack) group=all; else return; }
+  drag={el,fi,id:+el.dataset.id,group,gi,sx:e.clientX,sy:e.clientY,ox:r.left,oy:r.top,moved:false,pid:e.pointerId};
   el.setPointerCapture(e.pointerId);
   el.addEventListener('pointermove',onMove);
   el.addEventListener('pointerup',onUp);
@@ -517,8 +521,9 @@ function onMove(e){
   if(!drag) return;
   const dx=e.clientX-drag.sx, dy=e.clientY-drag.sy;
   if(!drag.moved && Math.hypot(dx,dy)<6) return;
-  if(!drag.moved){ drag.moved=true; (drag.group||[drag.el]).forEach(n=>n.classList.add('drag')); const sl=drag.el.closest('.slot'); if(sl) sl.style.zIndex=1000; markTargets(true); }
-  (drag.group||[drag.el]).forEach(n=>n.style.transform=`translate(${dx}px,${dy}px)`);
+  if(!drag.moved){ drag.moved=true; (drag.group||[drag.el]).forEach(n=>n.classList.add('drag')); if(drag.group) drag.group.slice(0,-1).forEach(n=>n.classList.add('grp')); const sl=drag.el.closest('.slot'); if(sl) sl.style.zIndex=1000; markTargets(true); }
+  drag.dx=dx; drag.dy=dy;
+  if(!drag.raf) drag.raf=requestAnimationFrame(()=>{ if(!drag) return; const d=drag; d.raf=0; (d.group||[d.el]).forEach(n=>n.style.transform=`translate3d(${d.dx}px,${d.dy}px,0)`); });
 }
 function targetAt(x,y){
   const els=drag.group||[drag.el]; els.forEach(n=>n.style.visibility='hidden');
@@ -540,12 +545,12 @@ function onUp(e){
   d.el.removeEventListener('pointercancel',onUp);
   markTargets(false);
   if(d.group){
-    const done=()=>{ d.group.forEach(n=>{n.classList.remove('drag'); n.classList.add('snap'); n.style.transform='';}); setTimeout(()=>{ d.group.forEach(n=>n.classList.remove('snap')); const sl=d.el.closest('.slot'); if(sl) sl.style.zIndex=sl.dataset.z||''; },200); };
+    const done=()=>{ d.group.forEach(n=>{n.classList.remove('drag','grp'); n.classList.add('snap'); n.style.transform='';}); setTimeout(()=>{ d.group.forEach(n=>n.classList.remove('snap')); const sl=d.el.closest('.slot'); if(sl) sl.style.zIndex=sl.dataset.z||''; },200); };
     if(!d.moved) return;
     drag=d; const t=targetAt(e.clientX,e.clientY); drag=null;
     let to=-1;
     for(let i=0;i<NFAN;i++){ if(i===d.fi||S.fans[i].length) continue; const q=document.querySelector(`.slot[data-k=t][data-i="${i}"]`).getBoundingClientRect(); if(e.clientX>=q.left&&e.clientX<=q.left+q.width*0.85&&e.clientY>=q.top&&e.clientY<=q.bottom){ to=i; break; } }
-    if(to>=0){ moveStack(d.fi,to); return; }
+    if(to>=0){ moveStack(d.fi,to,d.gi); return; }
     done(); return;
   }
   if(!d.moved){                                 // tap
@@ -558,10 +563,10 @@ function onUp(e){
   d.el.classList.remove('drag'); d.el.classList.add('snap'); d.el.style.transform='';
   setTimeout(()=>{ d.el.classList.remove('snap'); const sl=d.el.closest('.slot'); if(sl) sl.style.zIndex=sl.dataset.z||''; },200);
 }
-function moveStack(from,to){
+function moveStack(from,to,j=0){
   snapshot(); startClock();
-  S.fans[to]=S.fans[from]; S.fans[from]=[];
-  const dl=S.dealt[from]; S.dealt[from]=S.dealt[to]||0; S.dealt[to]=dl;
+  S.fans[to]=S.fans[from].splice(j);
+  const dl=S.dealt[from]||0; S.dealt[from]=Math.min(dl,j); S.dealt[to]=Math.max(0,dl-j);
   S.moves++; render(); afterMove();
 }
 function markTargets(on){
@@ -624,6 +629,7 @@ document.getElementById('gameplay').onclick=()=>{
     <label style="${lab}"><input type="checkbox" id="gA" style="width:20px;height:20px"> Aces start on the foundations (Trefoil, 16 fans)</label>
     <div style="${lab}"><span style="width:120px">Redeals</span><select id="gR" style="font-size:16px;padding:4px"><option>0</option><option>1</option><option>2</option><option>3</option></select></div>
     <label style="${lab}"><input type="checkbox" id="gK" style="width:20px;height:20px"> A king may fill an empty fan</label>
+    <label style="${lab}"><input type="checkbox" id="gKS" style="width:20px;height:20px"> Drag a king, with the cards on it, to an empty fan <span style="color:#888;font-size:13px">(takes effect at once)</span></label>
     <label style="${lab}"><input type="checkbox" id="gD" style="width:20px;height:20px"> A final draw after the last redeal</label>
     <p style="margin:14px 0 0;font-size:13px;color:#666">Changes apply to the next new game.</p>`;
   const V=document.getElementById('gV'), A=document.getElementById('gA'), Rd=document.getElementById('gR'), K=document.getElementById('gK'), D=document.getElementById('gD');
@@ -634,6 +640,7 @@ document.getElementById('gameplay').onclick=()=>{
   V.onchange=()=>{ if(PRESETS[V.value]){ forceCustom=false; gp={...PRESETS[V.value]}; saveGp(); } else forceCustom=true; sync(); };
   const upd=()=>{ forceCustom=false; gp={aces:A.checked,redeals:+Rd.value,kings:K.checked,draw:D.checked}; saveGp(); sync(); };
   [A,Rd,K,D].forEach(e=>e.onchange=upd);
+  const KS=document.getElementById('gKS'); KS.checked=opts.kingStack; KS.onchange=()=>{ opts.kingStack=KS.checked; saveOpts(); };
 };
 document.getElementById('draw').onclick=()=>{ if(dealing||!drawAvailable()) return; drawMode=!drawMode; render(); };
 document.getElementById('options').onclick=()=>{

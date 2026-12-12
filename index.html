@@ -387,7 +387,7 @@ function render(empty){
   const g=document.createElement('div'); g.className='grid';
   for(let i=0;i<NFAN;i++){
     const ts=slot('t',i); const p=S.fans[i];
-    if(!p.length){ const ph=document.createElement('div'); ph.className='ph'; ph.style.visibility=(S.rules.kings&&!empty)?'visible':'hidden'; ts.appendChild(ph); }
+    if(!p.length||empty){ const ph=document.createElement('div'); ph.className='ph'; ts.appendChild(ph); }
     (empty?[]:p).forEach((id,j)=>{
       const c=cardEl(id,`calc(var(--off)*${j})`,j===p.length-1);
       c.dataset.k='t'; c.dataset.i=i;

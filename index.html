@@ -15,14 +15,14 @@
 <style>
   :root{
     --pad: 14px;
-    --cols: 6; --hdiv: 5.9;
-    --cw: min(calc((100vw - 2*var(--pad)) / var(--cols) * 0.74), calc((100dvh - 120px) / var(--hdiv)));
+    --cols: 6;
+    --cw: 100px;   /* set precisely by layout() from the board's real size */
     --ar: 1.4;
     --ch: calc(var(--cw) * var(--ar));
     --off: calc(var(--cw) * 0.17);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-  html,body{overscroll-behavior:none;-webkit-touch-callout:none;margin:0;height:100%;background:#0e3a16;overflow:hidden;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;touch-action:none}
+  html,body{position:fixed;inset:0;width:100%;overscroll-behavior:none;-webkit-touch-callout:none;margin:0;height:100%;background:#0e3a16;overflow:hidden;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;touch-action:none}
   body{
     background:
       radial-gradient(ellipse at center, #1f6b2c 0%, #14501f 60%, #0b3213 100%);
@@ -119,6 +119,7 @@ const CODE=['S','H','D','C'];
 function applyDeck(){
   document.documentElement.style.setProperty('--ar', opts.deck==='knoll'?'1.45':'1.4');
   document.body.classList.toggle('knoll',opts.deck==='knoll');
+  if(typeof layout==='function') layout();
 }
 function preloadDeck(){ if(opts.deck!=='knoll') return; for(let id=0;id<52;id++){ const i=new Image(); i.src=`cards/${RANKS[rankOf(id)]}${CODE[suitOf(id)]}.png`; } }
 function saveOpts(){ try{ localStorage.setItem('lbl-opts',JSON.stringify(opts)); }catch(e){} }
@@ -527,11 +528,16 @@ document.getElementById('rules').onclick=()=>showMsg('La Belle Lucie',
 // layout follows the device: 6 columns in landscape, 5 in portrait; re-flows on rotation / resize
 function layout(){
   const c=(innerWidth/innerHeight<1)?5:6, rows=1+Math.ceil(NFAN/c), root=document.documentElement.style;
-  root.setProperty('--cols',c); root.setProperty('--hdiv',(rows*1.4+0.3).toFixed(2));
+  const ar=opts.deck==='knoll'?1.45:1.4, bd=document.getElementById('board');
+  const availW=bd.clientWidth-28, availH=bd.clientHeight-8;
+  const needH=rows*ar+0.2+0.12*(rows-2);                 // board height in card widths (rows + gaps)
+  const cw=Math.max(40,Math.min((availW/c-4)/1.34, availH/needH));   // fan column = 1.34 card widths + 4px
+  root.setProperty('--cols',c); root.setProperty('--cw',cw.toFixed(1)+'px');
   if(c!==cols){ cols=c; if(S && !dealing && !drag) render(); }
 }
 let lt; const relayout=()=>{ clearTimeout(lt); lt=setTimeout(layout,60); };
-addEventListener('resize',relayout); addEventListener('orientationchange',relayout);
+addEventListener('resize',relayout); addEventListener('orientationchange',()=>{relayout();setTimeout(layout,350);}); addEventListener('pageshow',relayout); addEventListener('load',()=>setTimeout(layout,150));
+if(window.visualViewport) visualViewport.addEventListener('resize',relayout);
 ['gesturestart','gesturechange'].forEach(e=>document.addEventListener(e,ev=>ev.preventDefault()));
 document.addEventListener('dblclick',ev=>ev.preventDefault());
 if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){ addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); }

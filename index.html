@@ -214,6 +214,7 @@ function newGame(){
     L.forEach((n,i)=>{ for(let m=0;m<n&&k<all.length;m++) S.fans[i].push(all[k++]); });
     for(let i=0;k<all.length;i=(i+1)%S.fans.length) if(S.fans[i].length<3 && !L[i]) S.fans[i].push(all[k++]);
   }
+  S.dealt=S.fans.map(f=>location.hash==='#long'?Math.min(3,f.length):f.length);
   hist=[]; redo=[]; elapsed=0; startTime=0; timerOn=false; won=false; recorded=false;
   hideMsg(); dealAnim(()=>runAuto(afterMove));
 }
@@ -304,7 +305,7 @@ function redeal(){
   snapshot(); startClock();
   const cards=[]; S.fans.forEach(f=>cards.push(...f));
   shuffle(cards);
-  S.fans=dealInto(cards,S.rules); S.redeals--; S.moves++;
+  S.fans=dealInto(cards,S.rules); S.dealt=S.fans.map(f=>f.length); S.redeals--; S.moves++;
   dealAnim(()=>runAuto(afterMove));
 }
 function afterMove(){
@@ -321,6 +322,7 @@ function afterMove(){
 function drawAvailable(){ return !!S.rules.draw && S.redeals===0 && !S.drawUsed; }
 function doDraw(fi,j){
   snapshot(); startClock();
+  if(S.dealt && j<S.dealt[fi]) S.dealt[fi]--;
   const c=S.fans[fi].splice(j,1)[0]; S.fans[fi].push(c);
   S.drawUsed=true; drawMode=false; S.moves++;
   render(); runAuto(afterMove);
@@ -387,14 +389,22 @@ function aceSpades(){
   </svg>`;
 }
 // long fans squeeze their step so they never run into the next stack or off the screen edge
-function fanFactor(i,n){
-  if(n<=3) return 1;
+// Offsets (in card-steps) for each card of fan i. The cards dealt there stay fully spaced so their corners always show;
+// only cards played on top of them are squeezed, just enough to stay clear of the next stack and the screen edge.
+function fanPos(i,n){
+  const D=Math.max(0,Math.min(n,(S.dealt&&S.dealt[i]!=null)?S.dealt[i]:n));
+  const full=[...Array(n).keys()];
+  if(n<=3) return full;
   const cw=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cw'))||100, off=cw*0.16, c=cols||6;
   const bd=document.getElementById('board');
   const gridW=c*(cw+2*off)+(c-1)*0.44*cw, pitch=cw+2*off+0.44*cw;
-  let j=i; while(j%c!==c-1 && j+1<S.fans.length && S.fans[j+1].length===0) j++;   // may borrow empty stacks to its right
+  let j=i; while(j%c!==c-1 && j+1<S.fans.length && S.fans[j+1].length===0) j++;
   const edge=(j%c===c-1) ? 2*off+(bd.clientWidth-gridW)/2-10 : 2*off+0.44*cw-6;
-  return Math.max(0.1,Math.min(1,((j-i)*pitch+edge)/((n-1)*off)));
+  const avail=((j-i)*pitch+edge)/off;               // room for the fan to extend, in card-steps
+  const base=Math.max(D-1,0), placed=n-1-base;      // cards above the dealt ones
+  if(placed<=0) return full;
+  const f=Math.max(0.03,Math.min(1,(avail-base)/placed));
+  return full.map(k=>k<=base?k:base+(k-base)*f);
 }
 function cardEl(id, left, isTop){
   const r=rankOf(id), si=suitOf(id);
@@ -464,9 +474,9 @@ function render(empty){
   for(let i=0;i<NFAN;i++){
     const ts=slot('t',i); const p=S.fans[i];
     if(!p.length||empty){ const ph=document.createElement('div'); ph.className='ph'; ts.appendChild(ph); }
-    const f=fanFactor(i,p.length);
+    const pos=fanPos(i,p.length);
     (empty?[]:p).forEach((id,j)=>{
-      const c=cardEl(id,`calc(var(--off)*${(j*f).toFixed(3)})`,j===p.length-1);
+      const c=cardEl(id,`calc(var(--off)*${pos[j].toFixed(3)})`,j===p.length-1);
       c.dataset.k='t'; c.dataset.i=i;
       if(j===p.length-1) c.addEventListener('pointerdown',onDown);
       else if(drawMode) c.addEventListener('click',()=>{ if(!dealing) doDraw(i,j); });

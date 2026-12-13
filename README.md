@@ -64,6 +64,12 @@ Then open <http://localhost:8000/>. (A server is needed rather than opening the 
 - Card artwork: the public-domain vector playing cards by [Byron Knoll](https://github.com/notpeter/Vector-Playing-Cards), via Peter Tripp's collection. The PNGs here are renders of that artwork, adjusted slightly (corner indices, pip layout) to suit this game.
 - The game La Belle Lucie itself is a traditional patience (solitaire) game. The reference game that inspired this recreation was by Enigram Software.
 
+## Built with Claude Code
+
+This project was designed and written in conversation with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding tool, with the author directing the design, testing it on a real iPad and deciding what to keep.
+
 ## Licence
 
-Free for personal, non-commercial use. Please don't sell it or use it commercially without asking. The card artwork remains public domain, as noted above.
+The game's code and the project's own assets are licensed under [Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](https://creativecommons.org/licenses/by-nc/4.0/): you may share and adapt it for non-commercial purposes, as long as you give credit (to `raymondlambie`) and indicate any changes.
+
+The card artwork is by Byron Knoll and is in the public domain (see Credits); the licence above does not restrict it.

@@ -82,6 +82,8 @@
   #tip{position:fixed;left:50%;transform:translateX(-50%);background:rgba(20,20,20,.92);color:#fff;padding:10px 18px;border-radius:12px;font-size:18px;line-height:1.35;z-index:3000;pointer-events:none;opacity:0;transition:opacity .2s;max-width:80vw;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.45)}
   #tip.show{opacity:1}
   #tip.act.show{pointer-events:auto}
+  #doom{color:#ff8a80;font-weight:700}
+  #doom[hidden]{display:none}
   #tip button{margin-left:12px;font:700 16px -apple-system,"Helvetica Neue",Arial,sans-serif;background:#ffd600;color:#222;border:0;border-radius:8px;padding:6px 14px;cursor:pointer}
   #cascade{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2000}
   #tip .tr{color:#ff8a80}
@@ -116,7 +118,7 @@
   <button id="hint">Hint</button>
   <button id="draw">Draw</button>
   <button id="more" aria-haspopup="true" aria-expanded="false">More &#9662;</button>
-</div><div id="info"><span id="placed">0/52</span><span><span id="moves">0</span> moves</span><span id="time">0:00</span></div></div>
+</div><div id="info"><span id="doom" hidden>Unwinnable</span><span id="placed">0/52</span><span><span id="moves">0</span> moves</span><span id="time">0:00</span></div></div>
 <div id="pop" role="menu" hidden>
   <button id="gameplay" role="menuitem">Gameplay</button>
   <button id="options" role="menuitem">Options</button>
@@ -170,7 +172,7 @@ function saveGp(){ try{ localStorage.setItem('lbl-gp',JSON.stringify(gp)); }catc
 function variantName(r){ for(const [n,v] of Object.entries(PRESETS)) if(Object.keys(BASE).every(k=>v[k]===r[k])) return n; return 'Custom rules'; }
 let drawMode=false;
 let cols=6;
-let winTimer=0, finishOffered=false, pausedByHide=false; const SAVEKEY='lbl-save';
+let doomShown=false, winTimer=0, finishOffered=false, pausedByHide=false; const SAVEKEY='lbl-save';
 let startTime=0, elapsed=0, timerOn=false, won=false, dealing=false, dealToken=0;
 
 const NFAN = 18;
@@ -355,8 +357,30 @@ function canAutoFinish(){
   return fans.every(f=>!f.length) && S.found.some(p=>p.length<13);
 }
 function autoFinish(){ if(dealing) return; snapshot(); startClock(); runAuto(afterMove,true); }
+// Final round with a king stacked above a card of its own suit can never be won: a king cannot move (unless it may fill
+// an empty fan) and nothing goes on top of it, so the card beneath is buried until the king itself reaches the foundation.
+function doomInfo(){
+  if(!S||S.redeals>0||S.rules.kings||opts.kingStack) return null;
+  const bad=[];
+  S.fans.forEach((f,i)=>f.forEach((c,j)=>{ if(rankOf(c)===13) for(let k=0;k<j;k++) if(suitOf(f[k])===suitOf(c)) bad.push({fi:i,king:c,under:f[k]}); }));
+  return bad.length>(drawAvailable()?1:0)?bad:null;     // the final draw can rescue one buried card
+}
+function doomCheck(){
+  const bad=doomInfo(), el=document.getElementById('doom');
+  el.hidden=!bad;
+  if(!bad){ doomShown=false; return false; }
+  if(doomShown) return false;
+  doomShown=true;
+  const nm=id=>RANKS[rankOf(id)]+SUITS[suitOf(id)], b=bad[0];
+  showMsg('This game can\'t be won',`The ${nm(b.king)} (${where(b.fi)}) is stacked above the ${nm(b.under)}. Nothing can be placed on a king and it cannot move, so the ${nm(b.under)} can never be freed.`
+    +(bad.length>1?` ${bad.length-1} more card${bad.length>2?'s are':' is'} buried the same way.`:'')
+    +(drawAvailable()?' The final draw can rescue only one card.':'')+' You can keep playing for a higher score, or start again.',
+    [['New Game',newGame]],{closeLabel:'Keep playing'});
+  return true;
+}
 function afterMove(){
   saveGame();
+  if(!won && doomCheck()) return;
   if(S.found.every(p=>p.length===13)){
     won=true; timerOn=false; recordGame(true); saveGame(); snd('win');
     if(startCascade()) winTimer=setTimeout(showWin,4500); else showWin();
@@ -931,7 +955,7 @@ document.getElementById('gameplay').onclick=()=>{
   V.onchange=()=>{ if(PRESETS[V.value]){ forceCustom=false; gp={...PRESETS[V.value]}; saveGp(); } else forceCustom=true; sync(); };
   const upd=()=>{ forceCustom=false; gp={aces:A.checked,redeals:+Rd.value,kings:K.checked,draw:D.checked}; saveGp(); sync(); };
   [A,Rd,K,D].forEach(e=>e.onchange=upd);
-  const KS=document.getElementById('gKS'); KS.checked=opts.kingStack; KS.onchange=()=>{ opts.kingStack=KS.checked; saveOpts(); };
+  const KS=document.getElementById('gKS'); KS.checked=opts.kingStack; KS.onchange=()=>{ opts.kingStack=KS.checked; saveOpts(); { const bd=doomInfo(); document.getElementById('doom').hidden=!bd; if(!bd) doomShown=false; } };
 };
 document.getElementById('draw').onclick=()=>{ if(dealing||!drawAvailable()) return; drawMode=!drawMode; render(); };
 document.getElementById('options').onclick=()=>{

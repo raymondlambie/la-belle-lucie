@@ -68,7 +68,7 @@ Then open <http://localhost:8000/>. (A server is needed rather than opening the 
 
 ## Credits
 
-- Card artwork: the public-domain vector playing cards by [Byron Knoll](https://github.com/notpeter/Vector-Playing-Cards), via Peter Tripp's collection. The PNGs here are renders of that artwork, adjusted slightly (corner indices, pip layout) to suit this game.
+- Card artwork: the public-domain vector playing cards by [Byron Knoll](https://github.com/notpeter/Vector-Playing-Cards), via Peter Tripp's collection. The PNGs here are renders of that artwork, adjusted slightly (corner indices, pip layout) to suit this game. The collection has no card back, so the blue back is my own drawing in the same style.
 - The game La Belle Lucie itself is a traditional patience (solitaire) game. The reference game that inspired this recreation was by Enigram Software.
 
 ## Built with Claude Code

@@ -159,17 +159,18 @@ function cardImg(id){
 }
 function preloadDeck(){ if(opts.deck!=='knoll') return; for(let id=0;id<52;id++){ const i=cardImg(id); if(i.decode) i.decode().catch(()=>{}); } }
 function saveOpts(){ try{ localStorage.setItem('lbl-opts',JSON.stringify(opts)); }catch(e){} }
-const BASE={aces:false,redeals:2,kings:false,draw:false};
+const BASE={aces:false,redeals:2,kings:false,draw:false,spread:false};
 const PRESETS={
   'La Belle Lucie':{...BASE},
   'Trefoil':{...BASE,aces:true},
   'Three Shuffles and a Draw':{...BASE,draw:true},
-  'The Fan':{...BASE,redeals:0,kings:true}
+  'The Fan':{...BASE,redeals:0,kings:true},
+  'Even Spread':{...BASE,spread:true}
 };
 let gp={...BASE};
 try{ const sv=JSON.parse(localStorage.getItem('lbl-gp')||'{}'); if(sv.build!=='any') Object.assign(gp,sv); }catch(e){}   // a saved Shamrocks setup falls back to the standard game
 function saveGp(){ try{ localStorage.setItem('lbl-gp',JSON.stringify(gp)); }catch(e){} }
-function variantName(r){ for(const [n,v] of Object.entries(PRESETS)) if(Object.keys(BASE).every(k=>v[k]===r[k])) return n; return 'Custom rules'; }
+function variantName(r){ for(const [n,v] of Object.entries(PRESETS)) if(Object.keys(BASE).every(k=>v[k]===(r[k]===undefined?BASE[k]:r[k]))) return n; return 'Custom rules'; }
 let drawMode=false;
 let cols=6;
 let doomShown=false, winTimer=0, finishOffered=false, pausedByHide=false; const SAVEKEY='lbl-save';
@@ -178,8 +179,9 @@ let startTime=0, elapsed=0, timerOn=false, won=false, dealing=false, dealToken=0
 const NFAN = 18;
 function rnd(){ let t=S.rs=(S.rs+0x6D2B79F5)|0; t=Math.imul(t^(t>>>15),t|1); t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; }   // seeded: a game number always gives the same deal
 function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
-function dealInto(cards,R){
+function dealInto(cards,R,again){
   const fans = Array.from({length:NFAN},()=>[]);
+  if(again && R.spread){ cards.forEach((c,i)=>fans[i%NFAN].push(c)); return fans; }   // Even Spread: every redeal fills all 18 fans evenly
   let i=0, f=0;
   while(i<cards.length){ fans[f++] = cards.slice(i,i+3); i+=3; }
   return fans;
@@ -342,7 +344,7 @@ function redeal(){
   snapshot(); startClock();
   const cards=[]; S.fans.forEach(f=>cards.push(...f));
   shuffle(cards);
-  S.fans=dealInto(cards,S.rules); S.dealt=S.fans.map(f=>f.length); S.redeals--; S.moves++; snd('shuffle');
+  S.fans=dealInto(cards,S.rules,true); S.dealt=S.fans.map(f=>f.length); S.redeals--; S.moves++; snd('shuffle');
   dealAnim(()=>runAuto(afterMove));
 }
 function showWin(){
@@ -946,15 +948,16 @@ document.getElementById('gameplay').onclick=()=>{
     <label style="${lab}"><input type="checkbox" id="gK" style="width:20px;height:20px"> A king may fill an empty fan</label>
     <label style="${lab}"><input type="checkbox" id="gKS" style="width:20px;height:20px"> Drag a king, with the cards on it, to an empty fan <span style="color:#888;font-size:13px">(applies to the current game too)</span></label>
     <label style="${lab}"><input type="checkbox" id="gD" style="width:20px;height:20px"> A final draw after the last redeal</label>
+    <label style="${lab}"><input type="checkbox" id="gS" style="width:20px;height:20px"> Redeals spread the cards evenly over all 18 fans</label>
     <p style="margin:14px 0 0;font-size:13px;color:#666">Changes apply to the next new game.</p>`;
-  const V=document.getElementById('gV'), A=document.getElementById('gA'), Rd=document.getElementById('gR'), K=document.getElementById('gK'), D=document.getElementById('gD');
+  const V=document.getElementById('gV'), A=document.getElementById('gA'), Rd=document.getElementById('gR'), K=document.getElementById('gK'), D=document.getElementById('gD'), SP=document.getElementById('gS');
   let forceCustom=false;   // lets "Custom rules" stay selected even while the rules still match a preset
-  const sync=()=>{ A.checked=gp.aces; Rd.value=gp.redeals; K.checked=gp.kings; D.checked=gp.draw;
+  const sync=()=>{ A.checked=gp.aces; Rd.value=gp.redeals; K.checked=gp.kings; D.checked=gp.draw; SP.checked=!!gp.spread;
     const n=forceCustom?'Custom rules':variantName(gp); V.innerHTML=[...Object.keys(PRESETS),'Custom rules'].map(x=>`<option${x===n?' selected':''}>${x}</option>`).join(''); };
   sync();
   V.onchange=()=>{ if(PRESETS[V.value]){ forceCustom=false; gp={...PRESETS[V.value]}; saveGp(); } else forceCustom=true; sync(); };
-  const upd=()=>{ forceCustom=false; gp={aces:A.checked,redeals:+Rd.value,kings:K.checked,draw:D.checked}; saveGp(); sync(); };
-  [A,Rd,K,D].forEach(e=>e.onchange=upd);
+  const upd=()=>{ forceCustom=false; gp={aces:A.checked,redeals:+Rd.value,kings:K.checked,draw:D.checked,spread:SP.checked}; saveGp(); sync(); };
+  [A,Rd,K,D,SP].forEach(e=>e.onchange=upd);
   const KS=document.getElementById('gKS'); KS.checked=opts.kingStack; KS.onchange=()=>{ opts.kingStack=KS.checked; saveOpts(); { const bd=doomInfo(); document.getElementById('doom').hidden=!bd; if(!bd) doomShown=false; } };
 };
 document.getElementById('draw').onclick=()=>{ if(dealing||!drawAvailable()) return; drawMode=!drawMode; render(); };
@@ -986,7 +989,7 @@ document.getElementById('options').onclick=()=>{
 };
 document.getElementById('new').onclick=()=>{ if(S.moves>0 && !won) showMsg('New game?','Abandon the current game?',[['New Game',newGame]]); else newGame(); };
 document.getElementById('rules').onclick=()=>showMsg('La Belle Lucie',
- 'Foundations: start each with an ace and build up in suit to the king. Tableau: build down in suit; only the top card of a fan can be played, and emptied fans stay empty. Redeal: gather the fans, shuffle and deal again in threes. Tap a card to auto-play it, or drag it. Use the Gameplay menu for variants (Trefoil, Three Shuffles and a Draw, The Fan) — current: '+variantName(S.rules)+'.',[]);
+ 'Foundations: start each with an ace and build up in suit to the king. Tableau: build down in suit; only the top card of a fan can be played, and emptied fans stay empty. Redeal: gather the fans, shuffle and deal again in threes (Even Spread deals them evenly over all 18 fans instead). Tap a card to auto-play it, or drag it. Use the Gameplay menu for variants (Trefoil, Three Shuffles and a Draw, The Fan, Even Spread) — current: '+variantName(S.rules)+'.',[]);
 // layout follows the device: 6 columns in landscape, 5 in portrait; re-flows on rotation / resize
 /* ---------- drag the table (pan) ---------- */
 function setPan(v){

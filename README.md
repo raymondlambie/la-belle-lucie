@@ -21,6 +21,7 @@ Eighteen fans of three cards are dealt. Four foundations are built up in suit fr
 - **Trefoil**: the aces start on the foundations and the layout is sixteen fans.
 - **Three Shuffles and a Draw**: a final draw after the last redeal, letting you bring any buried card to the top of its fan.
 - **The Fan**: no redeals, but a king may fill an empty fan.
+- **Even Spread**: each redeal shuffles the remaining cards and deals them evenly across all 18 fans, so the fans get shallower as the game goes on and emptied fans fill up again.
 - **Custom rules**: mix and match.
 
 ## Features

@@ -51,7 +51,8 @@
   .ph.redeal{font-size:calc(var(--cw)*0.2);letter-spacing:1px;flex-direction:column;cursor:pointer;color:rgba(255,255,255,.88)}
   .ph.redeal small{font-size:calc(var(--cw)*0.13);margin-top:4px;font-weight:700}
   .ph.redeal.off{opacity:.45;cursor:default}
-  .ph.hint{outline:3px solid #ffe066;outline-offset:1px}
+  @keyframes hintPulse{0%,100%{outline-color:#fff176;outline-width:6px;box-shadow:0 0 6px 2px rgba(255,241,118,.7)}50%{outline-color:#ffd600;outline-width:10px;box-shadow:0 0 22px 8px rgba(255,214,0,.95)}}
+  .ph.hint,.card.hint{outline:6px solid #fff176;outline-offset:1px;border-radius:calc(var(--cw)*0.06);animation:hintPulse .7s ease-in-out infinite;z-index:5}
   .card{position:absolute;top:0;width:var(--cw);height:var(--ch);background:#fff;border-radius:calc(var(--cw)*0.05);
         box-shadow:0 1px 2px rgba(0,0,0,.55);border:1px solid #8c8c8c;font-family:Verdana,Geneva,"DejaVu Sans",sans-serif;touch-action:none;overflow:hidden}
   .card.red{color:#e5201b}.card.blk{color:#000}
@@ -63,7 +64,6 @@
   body.knoll .card.drag.grp{filter:none;box-shadow:-2px 0 4px rgba(0,0,0,.4)}
   body.knoll .card.drag{filter:drop-shadow(0 10px 14px rgba(0,0,0,.55))}
   .card.snap{transition:transform .15s}
-  .card.hint{outline:3px solid #ffe066}
   .card svg{display:block;fill:currentColor}
   .idx{position:absolute;left:0;top:calc(var(--cw)*0.035);width:calc(var(--cw)*0.16);text-align:center;line-height:1;pointer-events:none}
   .idx b{display:block;font-size:calc(var(--cw)*0.15);font-weight:700;letter-spacing:-0.06em}

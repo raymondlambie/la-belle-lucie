@@ -27,11 +27,12 @@ Eighteen fans of three cards are dealt. Four foundations are built up in suit fr
 
 - Deal animation from the REDEAL box, with adjustable deal and move speed.
 - Tap a card to play it automatically, or drag it. Optional auto-move of eligible cards to the foundations.
-- Undo and redo, move counter and timer, and cumulative statistics per variant.
-- Hints that look several moves ahead, explain themselves, and can be shown step by step. Tap a foundation pile to find its next card. An optional alert tells you when you are stuck.
+- Undo and redo, move counter and a timer that pauses while the app is in the background.
+- Statistics per variant: win rate, streaks, average and best times, fewest moves, average cards placed, and your last ten results.
+- Hints that look several moves ahead, explain themselves, and can be shown step by step, with a "Play it" button to make the suggested move for you. Tap a foundation pile to find its next card. An optional alert tells you when you are stuck.
 - Optional drag helpers for long fans: drag a whole stack to an empty spot, drag a king (with the cards on it) from inside a stack, and drag the table sideways to reach the right-hand fans.
-- Numbered deals: every game has a number, so you can replay a deal or play a friend's. A game in progress is saved and resumes when you reopen the app.
-- Synthesised sound effects (optional), a card cascade when you win, and an offer to finish the game once every remaining card can go straight to a foundation.
+- Numbered deals: every game has a number (More → Game number), so you can replay a deal or play a friend's. A game in progress, with its undo history, is saved and resumes when you reopen the app.
+- Synthesised sound effects (optional, no audio files), a card cascade when you win, and an offer to finish the game once every remaining card can go straight to a foundation (when auto-move is off).
 - Layout adapts to the device size and orientation, including iPad landscape and portrait.
 - Installable web app (PWA) that works offline.
 

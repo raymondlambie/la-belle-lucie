@@ -444,7 +444,7 @@ function holdReveal(fan,ms){
     veil=-1;
     const cs=document.querySelectorAll(`.slot[data-k=t][data-i="${fan}"] .card`), old=cs[cs.length-1], L=S.fans[fan].length;
     if(!old||!old.classList.contains('back')||!L||L-1<hiddenN(fan)) return;
-    const n=cardEl(S.fans[fan][L-1],old.style.left,true); old.replaceWith(n);
+    const n=cardEl(S.fans[fan][L-1],old.style.left,true); n.dataset.k='t'; n.dataset.i=fan; n.addEventListener('pointerdown',onDown); old.replaceWith(n);
   },ms);
 }
 function hiddenN(i){ return S.rules.hidden ? Math.max(0,Math.min((S.hid&&S.hid[i])||0,S.fans[i].length-1)) : 0; }

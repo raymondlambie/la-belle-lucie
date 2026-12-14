@@ -11,8 +11,8 @@ This is a personal, non-commercial attempt to reproduce the look and feel of the
 Eighteen fans of three cards are dealt. Four foundations are built up in suit from ace to king.
 
 - **Foundations:** start each with an ace and build up in suit to the king.
-- **Fans (tableau):** build down in suit. Only the top card of a fan can be played.
-- **Redeals:** twice per game, the fans are gathered, shuffled and dealt again in threes.
+- **Fans (tableau):** build down in suit, one card at a time (some variants change the rule). Only the top card of a fan can be played.
+- **Redeals:** twice per game, the fans are gathered, shuffled and dealt again in threes (variants change this too).
 - **Emptied fans stay empty**, unless a variant says otherwise.
 
 ### Variants (More ▾ → Gameplay)
@@ -32,10 +32,10 @@ Eighteen fans of three cards are dealt. Four foundations are built up in suit fr
 - Deal animation from the REDEAL box, with adjustable deal and move speed.
 - Tap a card to play it automatically, or drag it. Optional auto-move of eligible cards to the foundations.
 - Undo and redo, move counter and a timer that pauses while the app is in the background.
-- Statistics per variant: win rate, streaks, average and best times, fewest moves, average cards placed, and your last ten results.
-- Hints that search for a route to the next foundation card (an exact, goal-directed search for the standard rules and a bounded search for the others), explain themselves, and can be shown step by step, with a "Play it" button to make the suggested move for you. Tap a foundation pile to find its next card. An optional alert tells you when you are stuck, and the game flags a deal that can no longer be won (a king stacked above a card of its own suit in the final round, with no way to move kings).
+- Statistics per variant: win rate, streaks, average and best times, fewest moves, average cards placed, average redeals used, and your last ten results.
+- Hints that search for a route to the next foundation card (an exact, goal-directed search for the standard rules and a bounded search for the others), explain themselves, and can be shown step by step, with a "Play it" button to make the suggested move for you. Tap a foundation pile to find its next card. An optional alert tells you when you are stuck, and the game flags a deal that can no longer be won (a king stacked above a card of its own suit in the final round, with no way to move kings; not used in Shamrocks or Hidden Fans). In Hidden Fans, hints only use the cards you can see.
 - Optional drag helpers for long fans: drag a whole stack to an empty spot, drag a king (with the cards on it) from inside a stack, and drag the table sideways to reach the right-hand fans.
-- Numbered deals: every game has a number (More → Game number), so you can replay a deal or play a friend's. A game in progress, with its undo history, is saved and resumes when you reopen the app.
+- Numbered deals: every game has a number (More → Game number), so you can replay a deal or play a friend's. A game in progress, with its undo history, is saved on the device and resumes when you reopen the app. Nothing is sent anywhere: there is no tracking, and settings, saves and statistics stay in the browser's local storage.
 - Synthesised sound effects (optional, no audio files), a card cascade when you win, and an offer to finish the game once every remaining card can go straight to a foundation (when auto-move is off).
 - Layout adapts to the device size and orientation, including iPad landscape and portrait.
 - Installable web app (PWA) that works offline.

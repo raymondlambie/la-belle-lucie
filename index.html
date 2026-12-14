@@ -59,6 +59,7 @@
   .card.drag{will-change:transform;z-index:1000;box-shadow:0 10px 24px rgba(0,0,0,.6);cursor:grabbing;transition:none;overflow:hidden}
   .card.back{background:repeating-linear-gradient(45deg,#1d3f95 0 5px,#2b55bd 5px 10px);border:calc(var(--cw)*0.04) solid #fff;box-shadow:0 1px 2px rgba(0,0,0,.6),2px 2px 0 -1px #ddd,4px 4px 0 -2px #bbb}
   body.knoll .card.img,body.knoll .card.back.img{background:transparent;border:0;box-shadow:none;overflow:visible;filter:drop-shadow(calc(var(--cw)*-0.02) calc(var(--cw)*0.01) calc(var(--cw)*0.025) rgba(0,0,0,.5)) drop-shadow(0 0 1px rgba(0,0,0,.3))}
+  body.knoll .card.back.bk{background:url(cards/back.png) center/100% 100% no-repeat}
   body.knoll .card.img img{width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
   body.knoll .card.drag.grp{filter:none;box-shadow:-2px 0 4px rgba(0,0,0,.4)}
   body.knoll .card.drag{filter:drop-shadow(0 10px 14px rgba(0,0,0,.55))}
@@ -172,7 +173,8 @@ function cardImg(id){
   if(!i){ i=new Image(); i.alt=''; i.draggable=false; i.decoding='sync'; i.src=`cards/${RANKS[rankOf(id)]}${CODE[suitOf(id)]}.png`; imgPool[id]=i; }
   return i;
 }
-function preloadDeck(){ if(opts.deck!=='knoll') return; for(let id=0;id<52;id++){ const i=cardImg(id); if(i.decode) i.decode().catch(()=>{}); } }
+let backPre;
+function preloadDeck(){ if(opts.deck!=='knoll') return; backPre=new Image(); backPre.src='cards/back.png'; if(backPre.decode) backPre.decode().catch(()=>{}); for(let id=0;id<52;id++){ const i=cardImg(id); if(i.decode) i.decode().catch(()=>{}); } }
 function saveOpts(){ try{ localStorage.setItem('lbl-opts',JSON.stringify(opts)); }catch(e){} }
 const BASE={aces:false,redeals:2,kings:false,draw:false,anyDraw:false,spread:false,build:'suit',kb:false,hidden:false};
 const UNL=99;   // 'Unlimited' redeals
@@ -544,7 +546,7 @@ function cardEl(id, left, isTop){
 }
 function backEl(left){
   const d=document.createElement('div'); d.className='card back'; d.style.left=left;
-  if(opts.deck==='knoll'){ d.classList.add('img'); const i=new Image(); i.alt=''; i.draggable=false; i.src='cards/back.png'; d.appendChild(i); }
+  if(opts.deck==='knoll') d.classList.add('img','bk');
   return d;
 }
 function slot(kind,i){

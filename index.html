@@ -90,10 +90,12 @@
   #msg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:5000}
   #msg.show{display:flex}
   #msg div{background:#f3f3ee;color:#111;padding:26px 34px;border-radius:14px;text-align:center;max-width:80vw}
+  #msg > div{max-width:94vw;overflow-x:auto;box-sizing:border-box}
   #msg h2{margin:0 0 8px;font-size:26px}
   #msg p{margin:0 0 16px;color:#444}
   #msg table{border-collapse:collapse;margin:8px auto 14px;font-size:14px}
-  #msg th,#msg td{padding:5px 10px;text-align:right;border-bottom:1px solid #d5d5cc;white-space:nowrap}
+  #msg th,#msg td{padding:5px 7px;text-align:right;border-bottom:1px solid #d5d5cc;white-space:nowrap}
+  #msg th{white-space:normal;line-height:1.15}
   #msg th:first-child,#msg td:first-child{text-align:left}
   #msg th{font-size:12px;color:#555;font-weight:700}
   #msg tr.all td{font-weight:700;background:#e8eee6}
@@ -101,6 +103,20 @@
   #msg button.dangertext{background:none;color:#b3261e}
   #msg button{font-family:inherit;font-weight:700;font-size:20px;min-height:48px;padding:10px 26px;border-radius:8px;border:0;background:#1f6b2c;color:#fff;margin:0 4px;cursor:pointer}
   #msg button.sec{background:#888}
+  /* settings dialogs (Gameplay, Options): one width, one row height, one gap */
+  #msg > div.form{width:min(560px,92vw);max-width:none;padding:16px 22px 18px;max-height:94vh;overflow-y:auto;box-sizing:border-box}
+  #msg .form h2{font-size:22px;margin:0 0 8px}
+  #msg .form p{margin:0 0 10px}
+  #msg .form button{font-size:17px;min-height:44px;padding:8px 20px}
+  #msg .frm{display:flex;flex-direction:column;gap:4px;background:none;padding:0;max-width:none;text-align:left;font-size:16px;color:#111;border-radius:0}
+  #msg .frm .r{display:flex;align-items:center;gap:10px;min-height:38px;background:none;padding:0;max-width:none;text-align:left;border-radius:0}
+  #msg .frm label.r{cursor:pointer}
+  #msg .frm .l{flex:none;width:112px}
+  #msg .frm input[type=checkbox]{width:22px;height:22px;flex:none;margin:0}
+  #msg .frm select{flex:1;min-width:0;font-size:16px;height:36px;padding:0 6px}
+  #msg .frm input[type=range]{flex:1;min-width:0;margin:0}
+  #msg .frm small{color:#777;font-size:12px}
+  #msg .frm .note{font-size:12px;color:#777;line-height:1.3;padding:0;margin:2px 0 0;background:none;max-width:none;text-align:left}
 </style>
 </head>
 <body>
@@ -159,13 +175,17 @@ function cardImg(id){
 }
 function preloadDeck(){ if(opts.deck!=='knoll') return; for(let id=0;id<52;id++){ const i=cardImg(id); if(i.decode) i.decode().catch(()=>{}); } }
 function saveOpts(){ try{ localStorage.setItem('lbl-opts',JSON.stringify(opts)); }catch(e){} }
-const BASE={aces:false,redeals:2,kings:false,draw:false,spread:false};
+const BASE={aces:false,redeals:2,kings:false,draw:false,anyDraw:false,spread:false,build:'suit',kb:false,hidden:false};
+const UNL=99;   // 'Unlimited' redeals
 const PRESETS={
   'La Belle Lucie':{...BASE},
   'Trefoil':{...BASE,aces:true},
   'Three Shuffles and a Draw':{...BASE,draw:true},
   'The Fan':{...BASE,redeals:0,kings:true},
-  'Even Spread':{...BASE,spread:true}
+  'Even Spread':{...BASE,spread:true},
+  'Super Flower Garden':{...BASE,build:'any'},
+  'Shamrocks':{...BASE,aces:true,redeals:0,build:'updown',kb:true},
+  'Hidden Fans':{...BASE,hidden:true}
 };
 let gp={...BASE};
 try{ const sv=JSON.parse(localStorage.getItem('lbl-gp')||'{}'); if(sv.build!=='any') Object.assign(gp,sv); }catch(e){}   // a saved Shamrocks setup falls back to the standard game
@@ -181,16 +201,16 @@ function rnd(){ let t=S.rs=(S.rs+0x6D2B79F5)|0; t=Math.imul(t^(t>>>15),t|1); t^=
 function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
 function dealInto(cards,R,again){
   const fans = Array.from({length:NFAN},()=>[]);
-  if(again && R.spread){ cards.forEach((c,i)=>fans[i%NFAN].push(c)); return fans; }   // Even Spread: every redeal fills all 18 fans evenly
-  let i=0, f=0;
-  while(i<cards.length){ fans[f++] = cards.slice(i,i+3); i+=3; }
+  if(again && R.spread) cards.forEach((c,i)=>fans[i%NFAN].push(c));   // Even Spread: every redeal fills all 18 fans evenly
+  else { let i=0, f=0; while(i<cards.length){ fans[f++] = cards.slice(i,i+3); i+=3; } }
+  if(R.kb) fans.forEach((f,i)=>{ fans[i]=f.filter(c=>rankOf(c)===13).concat(f.filter(c=>rankOf(c)!==13)); });   // Shamrocks: kings go to the bottom of their fans
   return fans;
 }
 
 /* ---------- cumulative stats ---------- */
 const STKEY='lbl-stats';
 let stats; try{ stats=JSON.parse(localStorage.getItem(STKEY))||{}; }catch(e){ stats={}; }
-const blank=()=>({played:0,won:0,time:0,moves:0,bestTime:0,bestMoves:0,streak:0,bestStreak:0,pl:0,pn:0});
+const blank=()=>({played:0,won:0,time:0,moves:0,bestTime:0,bestMoves:0,streak:0,bestStreak:0,pl:0,pn:0,rd:0});
 const RKEY='lbl-recent'; let recent; try{ recent=JSON.parse(localStorage.getItem(RKEY))||[]; }catch(e){ recent=[]; }
 let recorded=false;
 function recordGame(win){
@@ -200,7 +220,7 @@ function recordGame(win){
   try{ localStorage.setItem(RKEY,JSON.stringify(recent)); }catch(e){}
   for(const k of ['All',variantName(S.rules)]){
     const t=stats[k]||(stats[k]=blank());
-    t.played++; t.time+=elapsed; t.moves+=S.moves; t.pl=(t.pl||0)+placed; t.pn=(t.pn||0)+1;
+    t.played++; t.time+=elapsed; t.moves+=S.moves; t.pl=(t.pl||0)+placed; t.pn=(t.pn||0)+1; t.rd=(t.rd||0)+(S.rdn||0);
     if(win){ t.won++; t.streak++; t.bestStreak=Math.max(t.bestStreak,t.streak);
       if(!t.bestTime||elapsed<t.bestTime) t.bestTime=elapsed; if(!t.bestMoves||S.moves<t.bestMoves) t.bestMoves=S.moves; }
     else t.streak=0;
@@ -211,9 +231,9 @@ const fmtLong=s=>{ s=Math.round(s); const h=Math.floor(s/3600),m=Math.floor(s%36
 function showStats(){
   const keys=['All',...Object.keys(stats).filter(k=>k!=='All')];
   const tb=document.createElement('table');
-  tb.innerHTML='<tr><th>Variant</th><th>Played</th><th>Won</th><th>Win %</th><th>Streak</th><th>Avg time</th><th>Best time</th><th>Fewest moves</th><th>Avg placed</th></tr>'+
+  tb.innerHTML='<tr><th>Variant</th><th>Played</th><th>Won</th><th>Win %</th><th>Streak</th><th>Avg time</th><th>Best time</th><th>Fewest moves</th><th>Avg placed</th><th>Avg redeals</th></tr>'+
     keys.map(k=>{ const t=stats[k]||blank();
-      return `<tr${k==='All'?' class="all"':''}><td>${k}</td><td>${t.played}</td><td>${t.won}</td><td>${t.played?Math.round(100*t.won/t.played)+'%':'–'}</td><td>${t.streak} (best ${t.bestStreak})</td><td>${t.played?fmtLong(t.time/t.played):'–'}</td><td>${t.bestTime?fmt(t.bestTime):'–'}</td><td>${t.bestMoves||'–'}</td><td>${t.pn?(Math.round(10*t.pl/t.pn)/10)+'/52':'–'}</td></tr>`; }).join('');
+      return `<tr${k==='All'?' class="all"':''}><td>${k}</td><td>${t.played}</td><td>${t.won}</td><td>${t.played?Math.round(100*t.won/t.played)+'%':'–'}</td><td>${t.streak} (best ${t.bestStreak})</td><td>${t.played?fmtLong(t.time/t.played):'–'}</td><td>${t.bestTime?fmt(t.bestTime):'–'}</td><td>${t.bestMoves||'–'}</td><td>${t.pn?(Math.round(10*t.pl/t.pn)/10)+'/52':'–'}</td><td>${t.played?(Math.round(10*(t.rd||0)/t.played)/10):'–'}</td></tr>`; }).join('');
   const wrap=document.createElement('div'); wrap.appendChild(tb);
   const rc=document.createElement('p'); rc.style.cssText='margin:0 0 14px;font-size:14px;color:#333';
   rc.innerHTML='Last '+(recent.length||'')+' games: '+(recent.length?recent.map(r=>`<span title="${r.v} #${r.n}" style="color:${r.w?'#2e7d32':'#b3261e'};font-size:20px">${r.w?'●':'○'}</span>`).join(' '):'none yet');
@@ -234,7 +254,7 @@ function newGame(seed,rules){
   if(typeof seed!=='number') seed=Math.floor(Math.random()*900000)+100000;
   const R=rules?{...rules}:{...gp};
   const found=[[],[],[],[]];
-  S = { rs:seed, seed, fans:[], found, redeals:R.redeals, moves:0, rules:R, drawUsed:false };
+  S = { rs:seed, seed, fans:[], found, redeals:R.redeals, moves:0, rules:R, drawUsed:false, rdn:0, hid:[] };
   let deck = shuffle([...Array(52).keys()]);
   if(R.aces){ for(let su=0;su<4;su++) found[su]=[su*13]; deck=deck.filter(c=>c%13!==0); }  // Trefoil
   S.fans=dealInto(deck,R);
@@ -243,7 +263,7 @@ function newGame(seed,rules){
     const g=[[0,1],[2,1],[3,1],[1,1],[0,11],[1,11],[3,12],[2,12],[1,13],[0,13],[1,10],[0,9],[2,8],[3,7],[1,6],[0,5],[2,3],[3,2]];
     S.fans=g.map(([su,r])=>[su*13+r-1]);
   }
-  S.dealt=S.fans.map(f=>f.length);
+  S.dealt=S.fans.map(f=>f.length); S.hid=S.fans.map(()=>2);
   if(location.hash==='#long'||location.hash==='#stack'){ // debug: play legal tableau moves (favouring long fans) so the table looks like a game in progress
     for(let n=0;n<800;n++){
       const mv=[];
@@ -270,8 +290,14 @@ function canPlace(card, t, from, drop){
   if(!p.length){                                   // spaces: only a king may fill one, if that rule is on
     return (!!R.kings||(drop&&!!opts.kingStack)) && rankOf(card)===13 && (from===undefined || drop || S.fans[from].length>1);
   }
-  const top=p[p.length-1];
-  return suitOf(top)===suitOf(card) && rankOf(top)===rankOf(card)+1;
+  return buildOK(card,p[p.length-1],p.length,R);
+}
+// may card c go onto fan top t (a fan holding tlen cards) under the build rule?
+function buildOK(c,t,tlen,R){
+  const b=R.build||'suit', dr=rankOf(t)-rankOf(c);
+  if(b==='updown') return Math.abs(dr)===1 && tlen<3;                  // Shamrocks: one rank up or down, any suit, 3 cards at most
+  if(dr!==1) return false;
+  return b==='suit' ? suitOf(t)===suitOf(c) : b==='colour' ? isRed(t)===isRed(c) : true;
 }
 function findTarget(card, fromFan){
   for(let i=0;i<4;i++) if(canPlace(card,{k:'f',i})) return {k:'f',i};
@@ -302,7 +328,7 @@ function dealAnim(done){
     }
     const [f,L]=order[k++]; snd('deal');
     const ts=document.querySelector(`.slot[data-k=t][data-i="${f}"]`);
-    const c=cardEl(S.fans[f][L],`calc(var(--off)*${L})`,false);
+    const c=L<hiddenN(f)?backEl(`calc(var(--off)*${L})`):cardEl(S.fans[f][L],`calc(var(--off)*${L})`,false);
     c.dataset.k='t'; c.dataset.i=f; ts.appendChild(c);
     const a=src.getBoundingClientRect(), b=c.getBoundingClientRect();
     c.style.zIndex=50;
@@ -344,15 +370,16 @@ function redeal(){
   snapshot(); startClock();
   const cards=[]; S.fans.forEach(f=>cards.push(...f));
   shuffle(cards);
-  S.fans=dealInto(cards,S.rules,true); S.dealt=S.fans.map(f=>f.length); S.redeals--; S.moves++; snd('shuffle');
+  S.fans=dealInto(cards,S.rules,true); S.dealt=S.fans.map(f=>f.length); S.hid=S.fans.map(()=>2); if(S.rules.redeals<UNL) S.redeals--; S.rdn=(S.rdn||0)+1; S.moves++; snd('shuffle');
   dealAnim(()=>runAuto(afterMove));
 }
 function showWin(){
   clearTimeout(winTimer); winTimer=0;
-  showMsg('You won!',`Game #${S.seed}: finished in ${fmt(elapsed)} with ${S.moves} moves.`,[['New Game',newGame],['Replay this deal',()=>newGame(S.seed,S.rules)]]);
+  showMsg('You won!',`Game #${S.seed}: finished in ${fmt(elapsed)} with ${S.moves} moves`+(S.rdn?` and ${S.rdn} redeal${S.rdn>1?'s':''}.`:'.'),[['New Game',newGame],['Replay this deal',()=>newGame(S.seed,S.rules)]]);
 }
 // true when every card left can go straight to a foundation, with no tableau move needed
 function canAutoFinish(){
+  if(S.rules.hidden) return false;
   const need=[1,1,1,1]; S.found.forEach(p=>{ if(p.length) need[suitOf(p[0])]=p.length+1; });
   const fans=S.fans.map(x=>x.slice()); let again=true;
   while(again){ again=false; for(const f of fans){ if(!f.length) continue; const c=f[f.length-1]; if(rankOf(c)===need[suitOf(c)]){ need[suitOf(c)]++; f.pop(); again=true; } } }
@@ -362,7 +389,7 @@ function autoFinish(){ if(dealing) return; snapshot(); startClock(); runAuto(aft
 // Final round with a king stacked above a card of its own suit can never be won: a king cannot move (unless it may fill
 // an empty fan) and nothing goes on top of it, so the card beneath is buried until the king itself reaches the foundation.
 function doomInfo(){
-  if(!S||S.redeals>0||S.rules.kings||opts.kingStack) return null;
+  if(!S||S.redeals>0||S.rules.kings||opts.kingStack||S.rules.build==='updown'||S.rules.hidden) return null;   // (Shamrocks kings can move onto queens; hidden cards are not known)
   const bad=[];
   S.fans.forEach((f,i)=>f.forEach((c,j)=>{ if(rankOf(c)===13) for(let k=0;k<j;k++) if(suitOf(f[k])===suitOf(c)) bad.push({fi:i,king:c,under:f[k]}); }));
   return bad.length>(drawAvailable()?1:0)?bad:null;     // the final draw can rescue one buried card
@@ -402,16 +429,20 @@ function stuckCheck(){
   const moves=allMoves().length;
   if(S.redeals>0){
     flash([document.querySelector('.ph.redeal')],4000);
-    tip((moves?'No route to a foundation card.':'No moves left.')+` Time to redeal (${S.redeals} left).`,6000);
+    tip((moves?'No route to a foundation card.':'No moves left.')+` Time to redeal${S.rules.redeals>=UNL?'':' ('+S.redeals+' left)'}${drawAvailable()?' or use the draw':''}.`,6000);
   } else if(drawAvailable()){
-    tip((moves?'No route to a foundation card.':'No moves left.')+' Try the final draw.',6000);
+    tip((moves?'No route to a foundation card.':'No moves left.')+' Try the draw.',6000);
     flash([document.querySelector('.ph.redeal')],4000);
   } else if(moves) tip('No route to a foundation card. You may be stuck: try Undo or Hint.',6000);
 }
-function drawAvailable(){ return !!S.rules.draw && S.redeals===0 && !S.drawUsed; }
+function drawAvailable(){ return !!S.rules.draw && !S.drawUsed && (!!S.rules.anyDraw || S.redeals===0); }
+// Hidden Fans: the cards at the bottom of each fan are face down until they are uncovered
+function hiddenN(i){ return S.rules.hidden ? Math.max(0,Math.min((S.hid&&S.hid[i])||0,S.fans[i].length-1)) : 0; }
+function fixHid(){ if(S.hid) S.hid=S.fans.map((f,i)=>Math.max(0,Math.min(S.hid[i]||0,f.length-1))); }
 function doDraw(fi,j){
   snapshot(); startClock();
   if(S.dealt && j<S.dealt[fi]) S.dealt[fi]--;
+  if(S.hid && j<(S.hid[fi]||0)) S.hid[fi]--;
   const c=S.fans[fi].splice(j,1)[0]; S.fans[fi].push(c);
   S.drawUsed=true; drawMode=false; S.moves++; snd('move');
   render(); runAuto(afterMove);
@@ -520,6 +551,7 @@ function cardEl(id, left, isTop){
   d.innerHTML=h;
   return d;
 }
+function backEl(left){ const d=document.createElement('div'); d.className='card back'; d.style.left=left; return d; }
 function slot(kind,i){
   const el=document.createElement('div'); el.className='slot'; el.dataset.k=kind; el.dataset.i=i; return el;
 }
@@ -530,13 +562,14 @@ function fixPh(){
     e.style.backgroundSize=`100% 100%,${W}px ${H}px`; e.style.backgroundPosition=`0 0,${-r.left}px ${-r.top}px`; });
 }
 function render(empty){
+  fixHid();
   const b=document.getElementById('board'); b.innerHTML='';
   const top=document.createElement('div'); top.className='grid top';
   // redeal marker
   const rs=slot('r',0); const ph=document.createElement('div');
   if(S.redeals>0){
     ph.className='ph redeal';
-    ph.innerHTML=`REDEAL<small>${S.redeals} left</small>`;
+    ph.innerHTML=`REDEAL<small>${S.rules.redeals>=UNL?'unlimited':S.redeals+' left'}</small>`;
     ph.onclick=()=>redeal();
   } else if(drawAvailable()){
     ph.className='ph redeal'+(drawMode?' hint':'');
@@ -564,8 +597,9 @@ function render(empty){
   for(let i=0;i<NFAN;i++){
     const ts=slot('t',i); const p=S.fans[i];
     if(!p.length||empty){ const ph=document.createElement('div'); ph.className='ph'; ts.appendChild(ph); }
-    const pos=fanPos(i,p.length);
+    const pos=fanPos(i,p.length), hn=hiddenN(i);
     (empty?[]:p).forEach((id,j)=>{
+      if(j<hn){ const c=backEl(`calc(var(--off)*${pos[j].toFixed(3)})`); c.dataset.k='t'; c.dataset.i=i; if(drawMode) c.addEventListener('click',()=>{ if(!dealing) doDraw(i,j); }); ts.appendChild(c); return; }
       const c=cardEl(id,`calc(var(--off)*${pos[j].toFixed(3)})`,j===p.length-1);
       c.dataset.k='t'; c.dataset.i=i;
       if(j===p.length-1) c.addEventListener('pointerdown',onDown);
@@ -783,7 +817,40 @@ const where=i=>`row ${Math.floor(i/cols)+1}, column ${i%cols+1}`;
 // Goal-directed search. In this game a card can only ever be placed on ONE card (the same suit, next rank up),
 // so digging a wanted card out of its fan is almost forced: every card above it must go onto its single partner,
 // which must itself be freed first, and so on. Only kings (empty fans) ever involve a choice.
-function findPlan(maxMoves=150){
+function findPlan(){ return (S.rules.build||'suit')==='suit' && !S.rules.hidden ? findPlanSuit() : findPlanGen(); }
+// Other build rules (a card can go on several cards) or hidden cards: breadth-first search over tableau moves.
+// Face-down cards are masked as -1: exposing one ends a line of play (its value is unknown) and is offered as a last resort.
+// Gives 'null' (no route) only when the whole reachable position space was searched, otherwise 'undefined' (unknown).
+function findPlanGen(maxDepth=9,cap=30000){
+  const F=S.found.map(p=>p.length?{s:suitOf(p[p.length-1]),r:rankOf(p[p.length-1])}:null);
+  const toFound=c=>{ if(c<0) return -1; for(let i=0;i<4;i++){ const f=F[i]; if(!f?rankOf(c)===1:(suitOf(c)===f.s&&rankOf(c)===f.r+1)) return i; } return -1; };
+  const fans=S.fans.map((f,i)=>{ const h=hiddenN(i); return f.map((c,j)=>j<h?-1:c); });
+  for(let a=0;a<fans.length;a++){ const f=fans[a]; if(f.length){ const i=toFound(f[f.length-1]); if(i>=0) return [{fi:a,t:{k:'f',i},card:f[f.length-1]}]; } }
+  const R=S.rules, kingsOK=!!R.kings||!!opts.kingStack;
+  const q=[{fans,path:[]}], seen=new Set([fans.map(f=>f.join(',')).join('|')]);
+  let nodes=0, trunc=false, reveal=null; const t0=Date.now();
+  for(let h=0;h<q.length;h++){
+    const {fans:st,path}=q[h];
+    if(path.length>=maxDepth){ trunc=true; continue; }
+    for(let a=0;a<st.length;a++){ const fa=st[a]; if(!fa.length) continue; const c=fa[fa.length-1]; if(c<0) continue;
+      for(let b=0;b<st.length;b++){ if(b===a) continue; const fb=st[b];
+        let ok;
+        if(fb.length){ const t=fb[fb.length-1]; ok=t>=0&&buildOK(c,t,fb.length,R); }
+        else ok=kingsOK&&rankOf(c)===13&&fa.length>1;
+        if(!ok) continue;
+        if(++nodes>cap||((nodes&255)===0&&Date.now()-t0>40)) return reveal||undefined;   // gave up: unknown, not 'no route'
+        const mv={fi:a,t:{k:'t',i:b},card:c,over:fb.length?fb[fb.length-1]:null};
+        const ns=st.slice(); ns[a]=fa.slice(0,-1); ns[b]=fb.concat(c);
+        const np=path.concat(mv);
+        if(ns[a].length){ const e=ns[a][ns[a].length-1];
+          if(e<0){ if(!reveal) reveal=np.map((m,i)=>i===np.length-1?{...m,reveal:true}:m); continue; }
+          const fi=toFound(e); if(fi>=0) return np.concat({fi:a,t:{k:'f',i:fi},card:e}); }
+        const key=ns.map(f=>f.join(',')).join('|'); if(seen.has(key)) continue; seen.add(key); q.push({fans:ns,path:np});
+      } }
+  }
+  return reveal||(trunc?undefined:null);
+}
+function findPlanSuit(maxMoves=150){
   const F=S.found.map(p=>p.length?{s:suitOf(p[p.length-1]),r:rankOf(p[p.length-1])}:null);
   const toFound=c=>{ for(let i=0;i<4;i++){ const f=F[i]; if(!f?rankOf(c)===1:(suitOf(c)===f.s&&rankOf(c)===f.r+1)) return i; } return -1; };
   const fans0=S.fans.map(f=>f.slice()), n=fans0.length;
@@ -859,6 +926,7 @@ function findPlan(maxMoves=150){
 }
 function planText(plan){
   const parts=plan.map(m=>m.t.k==='f'?`play ${cn(m.card)} to the foundation`:`move ${cn(m.card)} ${m.over!=null?'onto '+cn(m.over):'to the empty fan'}`);
+  if(plan.length&&plan[plan.length-1].reveal) parts[parts.length-1]+=' to turn up a hidden card';
   const txt=parts.join(', then ');
   return txt.charAt(0).toUpperCase()+txt.slice(1)+(plan.length>1?` <span style="opacity:.7">(${plan.length} moves)</span>`:'');
 }
@@ -872,7 +940,7 @@ function hint(){
   if(!plan){
     const m=allMoves(), NR=plan===undefined?'No clear route found':'No route to a foundation card';
     if(S.redeals>0){ flash([document.querySelector('.ph.redeal')]); if(mode!=='card') tip(NR+'. A redeal may help.'); return; }
-    if(drawAvailable()){ flash([document.querySelector('.ph.redeal')]); if(mode!=='card') tip(NR+'. Try the final draw.'); return; }
+    if(drawAvailable()){ flash([document.querySelector('.ph.redeal')]); if(mode!=='card') tip(NR+'. Try the draw.'); return; }
     if(m.length){ flash([topEl(m[0].fi),destEl(m[0].t)]); if(mode!=='card') tip(NR+'. This move is legal, but may not help.'); return; }
     if(mode!=='card') tip('No moves left.'); return;
   }
@@ -902,10 +970,11 @@ function findNext(fi){
   want.forEach(id=>{
     const i=S.fans.findIndex(f=>f.includes(id)); if(i<0){ return; }
     const j=S.fans[i].indexOf(id), above=S.fans[i].length-1-j;
+    if(j<hiddenN(i)) return;                 // still face down
     els.push(fanCards(i)[j]);
     msgs.push(`${cn(id)}: ${where(i)}, `+(above? `${above} card${above>1?'s':''} on top`:'free to play'));
   });
-  if(!els.length){ tip('Next card isn\'t on the table.',2500); return; }
+  if(!els.length){ tip(S.rules.hidden?'That card is not showing yet.':'Next card isn\'t on the table.',2500); return; }
   flash(els,3500); tip(msgs.join('<br>'),4500);
 }
 
@@ -914,6 +983,7 @@ function fmt(s){ s=Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padSt
 setInterval(()=>{ if(timerOn){ elapsed=(Date.now()-startTime)/1000; document.getElementById('time').textContent=fmt(elapsed);} else document.getElementById('time').textContent=fmt(elapsed); },250);
 function showMsg(t,p,btns,opts){
   opts=opts||{};
+  document.querySelector('#msg > div').className=opts.cls||'';
   document.getElementById('mt').textContent=t; { const mp=document.getElementById('mp'); if(typeof p==='string') mp.textContent=p; else mp.replaceChildren(p); }
   const mb=document.getElementById('mb'); mb.innerHTML='';
   const mk=(l,f,cls)=>{const b=document.createElement('button'); b.textContent=l; if(cls) b.className=cls; b.onclick=()=>{hideMsg();f();}; return b;};
@@ -938,58 +1008,69 @@ addEventListener('resize',closePop);
 document.getElementById('undo').onclick=undo;
 document.getElementById('redo').onclick=redoMove;
 document.getElementById('hint').onclick=hint;
+/* settings dialogs share one row layout (.frm): equal row height, equal gaps, one label column */
+const fCheck=(id,label)=>`<label class="r"><input type="checkbox" id="${id}"><span>${label}</span></label>`;
+const fSelect=(id,label,opts2)=>`<div class="r"><span class="l">${label}</span><select id="${id}">${opts2.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></div>`;
+const fSlider=(id,label)=>`<div class="r"><span class="l">${label}</span><small>Slow</small><input type="range" id="${id}" min="1" max="5" step="1"><small>Fast</small></div>`;
 document.getElementById('gameplay').onclick=()=>{
-  showMsg('Gameplay','',[['New game with these rules',newGame]]);
+  showMsg('Gameplay','',[['New game with these rules',newGame]],{cls:'form'});
   const mp=document.getElementById('mp');
-  const lab='display:flex;gap:10px;align-items:center;margin-top:12px;color:#111;font-size:16px;text-align:left';
-  mp.innerHTML=`<div style="${lab};margin-top:0"><span style="width:120px">Variant</span><select id="gV" style="flex:1;font-size:16px;padding:4px"></select></div>
-    <label style="${lab}"><input type="checkbox" id="gA" style="width:20px;height:20px"> Aces start on the foundations (Trefoil, 16 fans)</label>
-    <div style="${lab}"><span style="width:120px">Redeals</span><select id="gR" style="font-size:16px;padding:4px"><option>0</option><option>1</option><option>2</option><option>3</option></select></div>
-    <label style="${lab}"><input type="checkbox" id="gK" style="width:20px;height:20px"> A king may fill an empty fan</label>
-    <label style="${lab}"><input type="checkbox" id="gKS" style="width:20px;height:20px"> Drag a king, with the cards on it, to an empty fan <span style="color:#888;font-size:13px">(applies to the current game too)</span></label>
-    <label style="${lab}"><input type="checkbox" id="gD" style="width:20px;height:20px"> A final draw after the last redeal</label>
-    <label style="${lab}"><input type="checkbox" id="gS" style="width:20px;height:20px"> Redeals spread the cards evenly over all 18 fans</label>
-    <p style="margin:14px 0 0;font-size:13px;color:#666">Changes apply to the next new game.</p>`;
-  const V=document.getElementById('gV'), A=document.getElementById('gA'), Rd=document.getElementById('gR'), K=document.getElementById('gK'), D=document.getElementById('gD'), SP=document.getElementById('gS');
+  mp.innerHTML='<div class="frm">'
+    +fSelect('gV','Variant',[])
+    +fSelect('gB','Build fans',[['suit','Down in suit'],['colour','Down in colour'],['any','Down, any suit'],['updown','Up or down, any suit (3 per fan)']])
+    +fSelect('gR','Redeals',[[0,'None'],[1,'1'],[2,'2'],[3,'3'],[UNL,'Unlimited']])
+    +fSelect('gM','Merci draw',[['off','None'],['last','After the last redeal'],['any','Any time, once']])
+    +fCheck('gS','Redeals spread the cards evenly over all 18 fans')
+    +fCheck('gA','Aces start on the foundations (16 fans)')
+    +fCheck('gK','A king may fill an empty fan')
+    +fCheck('gKB','Kings go to the bottom of their fans at the deal')
+    +fCheck('gH','The two bottom cards of each fan start face down')
+    +fCheck('gKS','Drag a king, with its cards, to an empty fan <small>(applies now)</small>')
+    +'<p class="note">Other changes apply to the next new game.</p></div>';
+  const $=id=>document.getElementById(id);
+  const V=$('gV'), B=$('gB'), Rd=$('gR'), M=$('gM'), SP=$('gS'), A=$('gA'), K=$('gK'), KB=$('gKB'), H=$('gH');
   let forceCustom=false;   // lets "Custom rules" stay selected even while the rules still match a preset
-  const sync=()=>{ A.checked=gp.aces; Rd.value=gp.redeals; K.checked=gp.kings; D.checked=gp.draw; SP.checked=!!gp.spread;
+  const sync=()=>{ B.value=gp.build||'suit'; Rd.value=gp.redeals; M.value=gp.draw?(gp.anyDraw?'any':'last'):'off';
+    SP.checked=!!gp.spread; A.checked=!!gp.aces; K.checked=!!gp.kings; KB.checked=!!gp.kb; H.checked=!!gp.hidden;
     const n=forceCustom?'Custom rules':variantName(gp); V.innerHTML=[...Object.keys(PRESETS),'Custom rules'].map(x=>`<option${x===n?' selected':''}>${x}</option>`).join(''); };
   sync();
   V.onchange=()=>{ if(PRESETS[V.value]){ forceCustom=false; gp={...PRESETS[V.value]}; saveGp(); } else forceCustom=true; sync(); };
-  const upd=()=>{ forceCustom=false; gp={aces:A.checked,redeals:+Rd.value,kings:K.checked,draw:D.checked,spread:SP.checked}; saveGp(); sync(); };
-  [A,Rd,K,D,SP].forEach(e=>e.onchange=upd);
-  const KS=document.getElementById('gKS'); KS.checked=opts.kingStack; KS.onchange=()=>{ opts.kingStack=KS.checked; saveOpts(); { const bd=doomInfo(); document.getElementById('doom').hidden=!bd; if(!bd) doomShown=false; } };
+  const upd=()=>{ forceCustom=false; gp={aces:A.checked,redeals:+Rd.value,kings:K.checked,draw:M.value!=='off',anyDraw:M.value==='any',spread:SP.checked,build:B.value,kb:KB.checked,hidden:H.checked}; saveGp(); sync(); };
+  [B,Rd,M,SP,A,K,KB,H].forEach(e=>e.onchange=upd);
+  const KS=$('gKS'); KS.checked=opts.kingStack; KS.onchange=()=>{ opts.kingStack=KS.checked; saveOpts(); { const bd=doomInfo(); document.getElementById('doom').hidden=!bd; if(!bd) doomShown=false; } };
 };
 document.getElementById('draw').onclick=()=>{ if(dealing||!drawAvailable()) return; drawMode=!drawMode; render(); };
 document.getElementById('options').onclick=()=>{
-  showMsg('Options','',[]);
-  const mp=document.getElementById('mp');
-  const row=(id,label)=>`<div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">${label}</span><span style="color:#777;font-size:13px">Slow</span><input type="range" id="${id}" min="1" max="5" step="1" style="flex:1;min-width:140px"><span style="color:#777;font-size:13px">Fast</span></div>`;
-  mp.innerHTML='<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer"><input type="checkbox" id="oAuto" style="width:20px;height:20px"> Auto-move cards to the foundations</label>'
-    +'<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer;margin-top:12px;text-align:left"><input type="checkbox" id="oSound" style="width:20px;height:20px"> Sound effects</label>'
-    +'<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer;margin-top:12px;text-align:left"><input type="checkbox" id="oPan" style="width:20px;height:20px"> Drag the table left to reach the right-hand stacks</label>'
-    +'<label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer;margin-top:12px;text-align:left"><input type="checkbox" id="oStack" style="width:20px;height:20px"> Drag a whole stack to an empty stack</label>'
-    +row('oDeal','Deal speed')+row('oMove','Move speed')
-    +'<div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">Card faces</span><select id="oDeck" style="flex:1;font-size:16px;padding:4px"><option value="knoll">Byron Knoll deck</option><option value="drawn">Simple (drawn)</option></select></div><label style="display:flex;gap:10px;align-items:center;font-size:16px;color:#111;cursor:pointer;margin-top:12px;text-align:left"><input type="checkbox" id="oStuck" style="width:20px;height:20px"> Tell me when I am stuck</label><div style="display:flex;align-items:center;gap:10px;margin-top:12px;color:#111;font-size:16px;text-align:left"><span style="width:110px">Hints</span><select id="oHint" style="flex:1;font-size:16px;padding:4px"><option value="steps">Step by step</option><option value="full">Show everything</option><option value="card">Card only</option></select></div><p style="margin:8px 0 0;font-size:12px;color:#777;text-align:left">Step by step: tap Hint again for the destination, then the reason. Tap a foundation pile to find its next card.</p><p style="margin:8px 0 0;font-size:12px;color:#777;text-align:left">Knoll deck: public-domain vector playing cards by Byron Knoll.</p>';
-  const cb=document.getElementById('oAuto'); cb.checked=opts.autoFound;
+  showMsg('Options','',[],{cls:'form'});
+  document.getElementById('mp').innerHTML='<div class="frm">'
+    +fCheck('oAuto','Auto-move cards to the foundations')
+    +fCheck('oSound','Sound effects')
+    +fCheck('oStuck','Tell me when I am stuck')
+    +fCheck('oStack','Drag a whole stack to an empty stack')
+    +fCheck('oPan','Drag the table left to reach the right-hand stacks')
+    +fSlider('oDeal','Deal speed')+fSlider('oMove','Move speed')
+    +fSelect('oDeck','Card faces',[['knoll','Byron Knoll deck'],['drawn','Simple (drawn)']])
+    +fSelect('oHint','Hints',[['steps','Step by step'],['full','Show everything'],['card','Card only']])
+    +'<p class="note">Step by step: tap Hint again for the destination, then the reason. Tap a foundation pile to find its next card. Knoll deck: public-domain vector playing cards by Byron Knoll.</p></div>';
+  const $=id=>document.getElementById(id);
+  const cb=$('oAuto'); cb.checked=opts.autoFound;
   cb.onchange=()=>{ opts.autoFound=cb.checked; saveOpts(); if(cb.checked && !dealing) runAuto(afterMove); };
-  const sn=document.getElementById('oSound'); sn.checked=opts.sound!==false; sn.onchange=()=>{ opts.sound=sn.checked; saveOpts(); if(sn.checked){ audio(); snd('found'); } };
-  const pb=document.getElementById('oPan'); pb.checked=opts.panTable;
-  pb.onchange=()=>{ opts.panTable=pb.checked; saveOpts(); if(!pb.checked) setPan(0); };
-  const sb=document.getElementById('oStack'); sb.checked=opts.moveStack;
+  const sn=$('oSound'); sn.checked=opts.sound!==false; sn.onchange=()=>{ opts.sound=sn.checked; saveOpts(); if(sn.checked){ audio(); snd('found'); } };
+  const sk=$('oStuck'); sk.checked=opts.stuckAlert!==false; sk.onchange=()=>{ opts.stuckAlert=sk.checked; saveOpts(); };
+  const sb=$('oStack'); sb.checked=opts.moveStack;
   sb.onchange=()=>{ opts.moveStack=sb.checked; saveOpts(); if(!dealing) render(); };
-  const d=document.getElementById('oDeal'), m=document.getElementById('oMove');
-  d.value=opts.dealSpeed; m.value=opts.moveSpeed;
-  const sk=document.getElementById('oStuck'); sk.checked=opts.stuckAlert!==false; sk.onchange=()=>{ opts.stuckAlert=sk.checked; saveOpts(); };
-  const hm=document.getElementById('oHint'); hm.value=opts.hintMode||'steps'; hm.onchange=()=>{ opts.hintMode=hm.value; saveOpts(); hs.key=''; };
-  const dk=document.getElementById('oDeck'); dk.value=opts.deck;
-  dk.onchange=()=>{ opts.deck=dk.value; saveOpts(); applyDeck(); preloadDeck(); if(!dealing) render(); };
+  const pb=$('oPan'); pb.checked=opts.panTable;
+  pb.onchange=()=>{ opts.panTable=pb.checked; saveOpts(); if(!pb.checked) setPan(0); };
+  const d=$('oDeal'), m=$('oMove'); d.value=opts.dealSpeed; m.value=opts.moveSpeed;
   d.oninput=()=>{ opts.dealSpeed=+d.value; saveOpts(); };
   m.oninput=()=>{ opts.moveSpeed=+m.value; saveOpts(); };
+  const dk=$('oDeck'); dk.value=opts.deck;
+  dk.onchange=()=>{ opts.deck=dk.value; saveOpts(); applyDeck(); preloadDeck(); if(!dealing) render(); };
+  const hm=$('oHint'); hm.value=opts.hintMode||'steps'; hm.onchange=()=>{ opts.hintMode=hm.value; saveOpts(); hs.key=''; };
 };
 document.getElementById('new').onclick=()=>{ if(S.moves>0 && !won) showMsg('New game?','Abandon the current game?',[['New Game',newGame]]); else newGame(); };
 document.getElementById('rules').onclick=()=>showMsg('La Belle Lucie',
- 'Foundations: start each with an ace and build up in suit to the king. Tableau: build down in suit; only the top card of a fan can be played, and emptied fans stay empty. Redeal: gather the fans, shuffle and deal again in threes (Even Spread deals them evenly over all 18 fans instead). Tap a card to auto-play it, or drag it. Use the Gameplay menu for variants (Trefoil, Three Shuffles and a Draw, The Fan, Even Spread) — current: '+variantName(S.rules)+'.',[]);
+ 'Foundations: start each with an ace and build up in suit to the king. Tableau: build down on the fans (in suit, in the standard game); only the top card of a fan can be played, and emptied fans stay empty. Redeal: gather the fans, shuffle and deal again in threes. Tap a card to auto-play it, or drag it. Use the Gameplay menu for variants (Trefoil, Three Shuffles and a Draw, The Fan, Even Spread, Super Flower Garden, Shamrocks, Hidden Fans) and for custom rules: build rule, unlimited redeals, a merci draw at any time, face-down cards. Current: '+variantName(S.rules)+'.',[]);
 // layout follows the device: 6 columns in landscape, 5 in portrait; re-flows on rotation / resize
 /* ---------- drag the table (pan) ---------- */
 function setPan(v){

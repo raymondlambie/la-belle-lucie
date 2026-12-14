@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#000000">
 <title>La Belle Lucie</title>
-<meta name="claude:search" content="La Belle Lucie, a solitaire card game on green felt. Eighteen fans of three cards; build down in suit on the fans and up in suit from the aces onto four foundations. Tap a card to auto-play it or drag it. Two redeals, undo/redo, timer. Also known as Alexandra or Clover Leaf solitaire.">
+<meta name="claude:search" content="La Belle Lucie, a fan solitaire (patience) card game on green felt. Eighteen fans of three cards; build down in suit on the fans and up in suit from the aces onto four foundations. Tap a card to auto-play it or drag it. Variants: Trefoil, The Fan, Three Shuffles and a Draw, Even Spread, Super Flower Garden, Shamrocks, Hidden Fans. Hints, undo/redo, statistics, numbered deals. Also known as Clover Leaf solitaire.">
 <style>
   :root{
     --pad: 14px;
@@ -50,7 +50,6 @@
       font:700 calc(var(--cw)*0.5)/1 -apple-system,"Helvetica Neue",Verdana,Arial,sans-serif;color:rgba(255,255,255,.6);text-shadow:0 1px 2px rgba(0,0,0,.5)}
   .ph.redeal{font-size:calc(var(--cw)*0.2);letter-spacing:1px;flex-direction:column;cursor:pointer;color:rgba(255,255,255,.88)}
   .ph.redeal small{font-size:calc(var(--cw)*0.13);margin-top:4px;font-weight:700}
-  .ph.redeal.off{opacity:.45;cursor:default}
   @keyframes hintPulse{0%,100%{outline-color:#fff176;outline-width:6px;box-shadow:0 0 6px 2px rgba(255,241,118,.7)}50%{outline-color:#ffd600;outline-width:10px;box-shadow:0 0 22px 8px rgba(255,214,0,.95)}}
   .ph.hint,.card.hint{outline:6px solid #fff176;outline-offset:1px;border-radius:calc(var(--cw)*0.06);animation:hintPulse .7s ease-in-out infinite;z-index:5}
   .card{position:absolute;top:0;width:var(--cw);height:var(--ch);background:#fff;border-radius:calc(var(--cw)*0.05);
@@ -164,7 +163,7 @@ const CODE=['S','H','D','C'];
 function applyDeck(){
   document.documentElement.style.setProperty('--ar', opts.deck==='knoll'?'1.45':'1.4');
   document.body.classList.toggle('knoll',opts.deck==='knoll');
-  if(typeof layout==='function') layout();
+  layout();
 }
 // One long-lived <img> per card: re-drawing the board re-uses the already-decoded picture, so cards never blink on a tap.
 const imgPool={};
@@ -187,10 +186,16 @@ const PRESETS={
   'Shamrocks':{...BASE,aces:true,redeals:0,build:'updown',kb:true},
   'Hidden Fans':{...BASE,hidden:true}
 };
-let gp={...BASE};
-try{ const sv=JSON.parse(localStorage.getItem('lbl-gp')||'{}'); if(sv.build!=='any') Object.assign(gp,sv); }catch(e){}   // a saved Shamrocks setup falls back to the standard game
+// Rules always pass through here (saved settings, saved games, replays), so a stale or damaged value falls back to the standard game
+function cleanRules(r){
+  r=Object.assign({},BASE,r);
+  return { aces:!!r.aces, redeals:[0,1,2,3,UNL].includes(+r.redeals)?+r.redeals:BASE.redeals, kings:!!r.kings, draw:!!r.draw, anyDraw:!!r.anyDraw,
+           spread:!!r.spread, build:['suit','colour','any','updown'].includes(r.build)?r.build:BASE.build, kb:!!r.kb, hidden:!!r.hidden };
+}
+let gp=cleanRules();
+try{ gp=cleanRules(JSON.parse(localStorage.getItem('lbl-gp'))); }catch(e){}
 function saveGp(){ try{ localStorage.setItem('lbl-gp',JSON.stringify(gp)); }catch(e){} }
-function variantName(r){ for(const [n,v] of Object.entries(PRESETS)) if(Object.keys(BASE).every(k=>v[k]===(r[k]===undefined?BASE[k]:r[k]))) return n; return 'Custom rules'; }
+function variantName(r){ r=cleanRules(r); for(const [n,v] of Object.entries(PRESETS)) if(Object.keys(BASE).every(k=>v[k]===r[k])) return n; return 'Custom rules'; }
 let drawMode=false;
 let cols=6;
 let doomShown=false, winTimer=0, finishOffered=false, pausedByHide=false; const SAVEKEY='lbl-save';
@@ -252,28 +257,14 @@ function newGame(seed,rules){
   stopCascade(); clearTimeout(winTimer); winTimer=0; finishOffered=false;
   try{ localStorage.removeItem(SAVEKEY); }catch(e){}
   if(typeof seed!=='number') seed=Math.floor(Math.random()*900000)+100000;
-  const R=rules?{...rules}:{...gp};
+  const R=cleanRules(rules||gp);
   const found=[[],[],[],[]];
   S = { rs:seed, seed, fans:[], found, redeals:R.redeals, moves:0, rules:R, drawUsed:false, rdn:0, hid:[] };
   let deck = shuffle([...Array(52).keys()]);
   if(R.aces){ for(let su=0;su<4;su++) found[su]=[su*13]; deck=deck.filter(c=>c%13!==0); }  // Trefoil
   S.fans=dealInto(deck,R);
   drawMode=false;
-  if(location.hash==='#gallery'){ // debug: show one of each interesting card
-    const g=[[0,1],[2,1],[3,1],[1,1],[0,11],[1,11],[3,12],[2,12],[1,13],[0,13],[1,10],[0,9],[2,8],[3,7],[1,6],[0,5],[2,3],[3,2]];
-    S.fans=g.map(([su,r])=>[su*13+r-1]);
-  }
   S.dealt=S.fans.map(f=>f.length); S.hid=S.fans.map(()=>2);
-  if(location.hash==='#long'||location.hash==='#stack'){ // debug: play legal tableau moves (favouring long fans) so the table looks like a game in progress
-    for(let n=0;n<800;n++){
-      const mv=[];
-      for(let a=0;a<NFAN;a++){ const fa=S.fans[a]; if(!fa.length) continue; const c=fa[fa.length-1];
-        for(let b2=0;b2<NFAN;b2++) if(b2!==a && S.fans[b2].length && canPlace(c,{k:'t',i:b2},a)) mv.push([a,b2,S.fans[b2].length]); }
-      if(!mv.length) break;
-      const w=mv.map(m=>m[2]*m[2]); let r=Math.random()*w.reduce((x,y)=>x+y,0), k=0; while(r>w[k]){ r-=w[k]; k++; if(k>=mv.length-1) break; }
-      const [a,b2]=mv[k]; S.fans[b2].push(S.fans[a].pop()); S.dealt[a]=Math.min(S.dealt[a],S.fans[a].length);
-    }
-  }
   hist=[]; redo=[]; elapsed=0; startTime=0; timerOn=false; won=false; recorded=false;
   hideMsg(); dealAnim(()=>runAuto(afterMove));
 }
@@ -694,6 +685,7 @@ function moveStack(from,to,j=0){
   snapshot(); startClock();
   S.fans[to]=S.fans[from].splice(j);
   const dl=S.dealt[from]||0; S.dealt[from]=Math.min(dl,j); S.dealt[to]=Math.max(0,dl-j);
+  const hd=S.hid[from]||0; S.hid[from]=Math.min(hd,j); S.hid[to]=Math.max(0,hd-j);   // face-down cards stay face down
   S.moves++; snd('move'); render(); afterMove();
 }
 function markTargets(on){
@@ -779,11 +771,20 @@ function saveGame(){
   try{ if(timerOn) elapsed=(Date.now()-startTime)/1000;
     localStorage.setItem(SAVEKEY,JSON.stringify({v:1,S,hist:hist.slice(-100),redo:redo.slice(-30),elapsed,won})); }catch(e){}
 }
+// a saved game must hold each of the 52 cards exactly once, in 18 fans and 4 foundations
+function validState(s){
+  if(!s||!Array.isArray(s.fans)||s.fans.length!==NFAN||!Array.isArray(s.found)||s.found.length!==4) return false;
+  if(!s.fans.every(Array.isArray)||!s.found.every(Array.isArray)) return false;
+  const all=[].concat(...s.fans,...s.found);
+  return all.length===52 && new Set(all).size===52 && all.every(c=>Number.isInteger(c)&&c>=0&&c<52);
+}
 function loadGame(){
   try{
     const g=JSON.parse(localStorage.getItem(SAVEKEY)||'null');
-    if(!g||g.v!==1||g.won||!g.S||!Array.isArray(g.S.fans)||!Array.isArray(g.S.found)||!g.S.rules||!(g.S.moves>0)) return false;
-    S=g.S; hist=Array.isArray(g.hist)?g.hist:[]; redo=Array.isArray(g.redo)?g.redo:[];
+    if(!g||g.v!==1||g.won||!validState(g.S)||!(g.S.moves>0)) return false;
+    S=g.S; S.rules=cleanRules(S.rules); S.rdn=+S.rdn||0; if(!Array.isArray(S.hid)) S.hid=S.fans.map(()=>0);
+    const strs=a=>Array.isArray(a)?a.filter(x=>typeof x==='string'):[];
+    hist=strs(g.hist); redo=strs(g.redo);
     elapsed=+g.elapsed||0; startTime=0; timerOn=false; won=false; recorded=false; dealing=false; drawMode=false; finishOffered=false;
     if(!S.dealt) S.dealt=S.fans.map(f=>f.length);
     render(); setTimeout(()=>runAuto(afterMove),400); return true;
@@ -798,7 +799,6 @@ addEventListener('pagehide',saveGame);
 setInterval(()=>{ if(timerOn) saveGame(); },10000);
 
 /* ---------- hints ---------- */
-(function(){const b=document.getElementById('info'),m=document.getElementById('menu');function f(){m.style.setProperty('--iw',b.offsetWidth+'px');}f();addEventListener('resize',f);if(window.ResizeObserver)new ResizeObserver(f).observe(b);})();
 let tipT=0, hintT=0, hs={key:'',level:0,plan:null};
 const cn=id=>`<b class="${isRed(id)?'tr':''}">${RANKS[rankOf(id)]}${SUITS[suitOf(id)]}</b>`;
 function tip(html,ms,act){
@@ -813,10 +813,8 @@ const topEl=i=>{ const c=fanCards(i); return c[c.length-1]; };
 const destEl=t=>{ if(t.k==='t') return topEl(t.i)||document.querySelector(`.slot[data-k=t][data-i="${t.i}"] .ph`);
   const c=document.querySelectorAll(`.slot[data-k=f][data-i="${t.i}"] .card`); return c.length?c[c.length-1]:document.querySelector(`.slot[data-k=f][data-i="${t.i}"] .ph`); };
 const where=i=>`row ${Math.floor(i/cols)+1}, column ${i%cols+1}`;
-// search: shortest run of tableau moves that exposes a card the foundations will take
-// Goal-directed search. In this game a card can only ever be placed on ONE card (the same suit, next rank up),
-// so digging a wanted card out of its fan is almost forced: every card above it must go onto its single partner,
-// which must itself be freed first, and so on. Only kings (empty fans) ever involve a choice.
+// Hints and the stuck detector look for the shortest run of tableau moves that exposes a card the foundations will take.
+// Returns a list of moves, null (no route exists) or undefined (gave up: unknown).
 function findPlan(){ return (S.rules.build||'suit')==='suit' && !S.rules.hidden ? findPlanSuit() : findPlanGen(); }
 // Other build rules (a card can go on several cards) or hidden cards: breadth-first search over tableau moves.
 // Face-down cards are masked as -1: exposing one ends a line of play (its value is unknown) and is offered as a last resort.
@@ -850,6 +848,9 @@ function findPlanGen(maxDepth=9,cap=30000){
   }
   return reveal||(trunc?undefined:null);
 }
+// Standard rules: goal-directed search. A card can only ever be placed on ONE card (the same suit, next rank up),
+// so digging a wanted card out of its fan is almost forced: every card above it must go onto its single partner,
+// which must itself be freed first, and so on. Only kings (empty fans) and the order of relocations involve a choice.
 function findPlanSuit(maxMoves=150){
   const F=S.found.map(p=>p.length?{s:suitOf(p[p.length-1]),r:rankOf(p[p.length-1])}:null);
   const toFound=c=>{ for(let i=0;i<4;i++){ const f=F[i]; if(!f?rankOf(c)===1:(suitOf(c)===f.s&&rankOf(c)===f.r+1)) return i; } return -1; };
@@ -979,6 +980,12 @@ function findNext(fi){
 }
 
 /* ---------- chrome ---------- */
+// keep the menu centred on the full bar: pad it by the width of the stats block on the right
+(function(){
+  const info=document.getElementById('info'), menu=document.getElementById('menu');
+  const fit=()=>menu.style.setProperty('--iw',info.offsetWidth+'px');
+  fit(); addEventListener('resize',fit); if(window.ResizeObserver) new ResizeObserver(fit).observe(info);
+})();
 function fmt(s){ s=Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 setInterval(()=>{ if(timerOn){ elapsed=(Date.now()-startTime)/1000; document.getElementById('time').textContent=fmt(elapsed);} else document.getElementById('time').textContent=fmt(elapsed); },250);
 function showMsg(t,p,btns,opts){
@@ -1071,14 +1078,13 @@ document.getElementById('options').onclick=()=>{
 document.getElementById('new').onclick=()=>{ if(S.moves>0 && !won) showMsg('New game?','Abandon the current game?',[['New Game',newGame]]); else newGame(); };
 document.getElementById('rules').onclick=()=>showMsg('La Belle Lucie',
  'Foundations: start each with an ace and build up in suit to the king. Tableau: build down on the fans (in suit, in the standard game); only the top card of a fan can be played, and emptied fans stay empty. Redeal: gather the fans, shuffle and deal again in threes. Tap a card to auto-play it, or drag it. Use the Gameplay menu for variants (Trefoil, Three Shuffles and a Draw, The Fan, Even Spread, Super Flower Garden, Shamrocks, Hidden Fans) and for custom rules: build rule, unlimited redeals, a merci draw at any time, face-down cards. Current: '+variantName(S.rules)+'.',[]);
-// layout follows the device: 6 columns in landscape, 5 in portrait; re-flows on rotation / resize
 /* ---------- drag the table (pan) ---------- */
 function setPan(v){
   const cw=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cw'))||100;
   pan=Math.max(-(cw*3),Math.min(0,v));
   document.getElementById('board').style.transform=pan?`translateX(${pan}px)`:'';
   if(S && !dealing && !drag && !panRaf){ panRaf=requestAnimationFrame(()=>{ panRaf=0; render(); }); }
-  if(typeof fixPh==='function') requestAnimationFrame(fixPh);
+  requestAnimationFrame(fixPh);
 }
 document.addEventListener('pointerdown',e=>{
   if(!opts.panTable||drag||dealing) return;
@@ -1088,13 +1094,14 @@ document.addEventListener('pointerdown',e=>{
 });
 document.addEventListener('pointermove',e=>{ if(panDrag&&e.pointerId===panDrag.id) setPan(panDrag.p+e.clientX-panDrag.x); });
 ['pointerup','pointercancel'].forEach(n=>document.addEventListener(n,e=>{ if(panDrag&&e.pointerId===panDrag.id) panDrag=null; }));
+// layout follows the device: 6 columns in landscape, 5 in portrait; re-flows on rotation / resize
 function layout(){
   const c=(innerWidth/innerHeight<1)?5:6, rows=1+Math.ceil(NFAN/c), root=document.documentElement.style;
   const ar=opts.deck==='knoll'?1.44:1.4, bd=document.getElementById('board');
   const availW=bd.clientWidth-28, availH=bd.clientHeight-8;
   const needH=rows*ar+0.2+0.17*(rows-2);                 // board height in card widths (rows + gaps)
   const cw=Math.max(40,Math.min(availW/(1.32*c+0.44*(c-1)), availH/needH));   // fan = 1.34 card widths; column gap 0.44, row gap 0.17
-  root.setProperty('--cols',c); root.setProperty('--cw',cw.toFixed(1)+'px'); if(typeof fixPh==='function') requestAnimationFrame(fixPh);
+  root.setProperty('--cols',c); root.setProperty('--cw',cw.toFixed(1)+'px'); requestAnimationFrame(fixPh);
   if(c!==cols){ cols=c; setPan(0); if(S && !dealing && !drag) render(); }
 }
 let lt; const relayout=()=>{ clearTimeout(lt); lt=setTimeout(layout,60); };
@@ -1104,7 +1111,7 @@ if(window.visualViewport) visualViewport.addEventListener('resize',relayout);
 document.addEventListener('dblclick',ev=>ev.preventDefault());
 if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){ addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); }
 layout(); applyDeck(); preloadDeck();
-if(location.hash||!loadGame()) newGame();
+if(!loadGame()) newGame();
 })();
 </script>
 </body>

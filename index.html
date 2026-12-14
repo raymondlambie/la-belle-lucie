@@ -340,8 +340,11 @@ function runAuto(done,force){
   setTimeout(()=>{
     const cs=document.querySelectorAll(`.slot[data-k=t][data-i="${mv.fi}"] .card`);
     const from=cs.length?cs[cs.length-1].getBoundingClientRect():null;
+    const n0=S.fans[mv.fi].length, flip=S.rules.hidden&&n0>1&&n0-2<(S.hid[mv.fi]||0);
     const c=S.fans[mv.fi].pop(); S.found[mv.t.i].push(c); snd('found');
+    if(flip) veil=mv.fi;
     render();
+    if(flip) holdReveal(mv.fi,240*fac(opts.moveSpeed)+100);
     const fcs=document.querySelectorAll(`.slot[data-k=f][data-i="${mv.t.i}"] .card`);
     const el=fcs[fcs.length-1];
     if(el&&from){ const b=el.getBoundingClientRect(); el.style.zIndex=50;
@@ -353,10 +356,13 @@ function snapshot(){ hist.push(JSON.stringify(S)); redo=[]; }
 function startClock(){ if(!timerOn && !won){ timerOn=true; startTime=Date.now()-elapsed*1000; } }
 function doMove(fi,t){
   snapshot(); startClock();
+  const n0=S.fans[fi].length, flip=S.rules.hidden&&n0>1&&n0-2<(S.hid[fi]||0);
   const c=S.fans[fi].pop();
   (t.k==='f'?S.found[t.i]:S.fans[t.i]).push(c); snd(t.k==='f'?'found':'move');
   S.moves++;
-  render(); runAuto(afterMove);
+  if(flip) veil=fi;
+  render(); if(flip) holdReveal(fi,100);
+  runAuto(afterMove);
 }
 function redeal(){
   if(S.redeals<=0||dealing) return;
@@ -430,6 +436,17 @@ function stuckCheck(){
 }
 function drawAvailable(){ return !!S.rules.draw && !S.drawUsed && (!!S.rules.anyDraw || S.redeals===0); }
 // Hidden Fans: the cards at the bottom of each fan are face down until they are uncovered
+// Hidden Fans: a card uncovered by a move stays face down for a moment, then turns up once the move has landed
+let veil=-1, veilTimer=0;
+function holdReveal(fan,ms){
+  veil=fan; clearTimeout(veilTimer);
+  veilTimer=setTimeout(()=>{
+    veil=-1;
+    const cs=document.querySelectorAll(`.slot[data-k=t][data-i="${fan}"] .card`), old=cs[cs.length-1], L=S.fans[fan].length;
+    if(!old||!old.classList.contains('back')||!L||L-1<hiddenN(fan)) return;
+    const n=cardEl(S.fans[fan][L-1],old.style.left,true); old.replaceWith(n);
+  },ms);
+}
 function hiddenN(i){ return S.rules.hidden ? Math.max(0,Math.min((S.hid&&S.hid[i])||0,S.fans[i].length-1)) : 0; }
 function fixHid(){ if(S.hid) S.hid=S.fans.map((f,i)=>Math.max(0,Math.min(S.hid[i]||0,f.length-1))); }
 function doDraw(fi,j){
@@ -596,7 +613,7 @@ function render(empty){
     if(!p.length||empty){ const ph=document.createElement('div'); ph.className='ph'; ts.appendChild(ph); }
     const pos=fanPos(i,p.length), hn=hiddenN(i);
     (empty?[]:p).forEach((id,j)=>{
-      if(j<hn){ const c=backEl(`calc(var(--off)*${pos[j].toFixed(3)})`); c.dataset.k='t'; c.dataset.i=i; if(drawMode) c.addEventListener('click',()=>{ if(!dealing) doDraw(i,j); }); ts.appendChild(c); return; }
+      if(j<hn||(veil===i&&j===p.length-1)){ const c=backEl(`calc(var(--off)*${pos[j].toFixed(3)})`); c.dataset.k='t'; c.dataset.i=i; if(drawMode) c.addEventListener('click',()=>{ if(!dealing) doDraw(i,j); }); ts.appendChild(c); return; }
       const c=cardEl(id,`calc(var(--off)*${pos[j].toFixed(3)})`,j===p.length-1);
       c.dataset.k='t'; c.dataset.i=i;
       if(j===p.length-1) c.addEventListener('pointerdown',onDown);
@@ -692,7 +709,8 @@ function moveStack(from,to,j=0){
   S.fans[to]=S.fans[from].splice(j);
   const dl=S.dealt[from]||0; S.dealt[from]=Math.min(dl,j); S.dealt[to]=Math.max(0,dl-j);
   const hd=S.hid[from]||0; S.hid[from]=Math.min(hd,j); S.hid[to]=Math.max(0,hd-j);   // face-down cards stay face down
-  S.moves++; snd('move'); render(); afterMove();
+  const flip=S.rules.hidden&&j>0&&j-1<hd;
+  S.moves++; snd('move'); if(flip) veil=from; render(); if(flip) holdReveal(from,100); afterMove();
 }
 function markTargets(on){
   document.querySelectorAll('.hint').forEach(n=>n.classList.remove('hint'));

@@ -370,17 +370,17 @@ function afterMove(){
       [['Undo',undo],['New Game',newGame],['Replay this deal',()=>newGame(S.seed,S.rules)]]);
   } else if(opts.stuckAlert!==false && !dealing) stuckCheck();
 }
-// stuck detector: no tableau route to a foundation card within 6 moves
+// stuck detector: no tableau route to a foundation card (exact, not depth-limited)
 function stuckCheck(){
   if(findPlan()!==null) return;
   const moves=allMoves().length;
   if(S.redeals>0){
     flash([document.querySelector('.ph.redeal')],4000);
-    tip((moves?'No route to a foundation card within 6 moves.':'No moves left.')+` Time to redeal (${S.redeals} left).`,6000);
+    tip((moves?'No route to a foundation card.':'No moves left.')+` Time to redeal (${S.redeals} left).`,6000);
   } else if(drawAvailable()){
     tip((moves?'No route to a foundation card.':'No moves left.')+' Try the final draw.',6000);
     flash([document.querySelector('.ph.redeal')],4000);
-  } else if(moves) tip('No route to a foundation card within 6 moves. You may be stuck: try Undo or Hint.',6000);
+  } else if(moves) tip('No route to a foundation card. You may be stuck: try Undo or Hint.',6000);
 }
 function drawAvailable(){ return !!S.rules.draw && S.redeals===0 && !S.drawUsed; }
 function doDraw(fi,j){
@@ -754,30 +754,82 @@ const destEl=t=>{ if(t.k==='t') return topEl(t.i)||document.querySelector(`.slot
   const c=document.querySelectorAll(`.slot[data-k=f][data-i="${t.i}"] .card`); return c.length?c[c.length-1]:document.querySelector(`.slot[data-k=f][data-i="${t.i}"] .ph`); };
 const where=i=>`row ${Math.floor(i/cols)+1}, column ${i%cols+1}`;
 // search: shortest run of tableau moves that exposes a card the foundations will take
-function findPlan(maxDepth=6){
+// Goal-directed search. In this game a card can only ever be placed on ONE card (the same suit, next rank up),
+// so digging a wanted card out of its fan is almost forced: every card above it must go onto its single partner,
+// which must itself be freed first, and so on. Only kings (empty fans) ever involve a choice.
+function findPlan(maxMoves=150){
   const F=S.found.map(p=>p.length?{s:suitOf(p[p.length-1]),r:rankOf(p[p.length-1])}:null);
   const toFound=c=>{ for(let i=0;i<4;i++){ const f=F[i]; if(!f?rankOf(c)===1:(suitOf(c)===f.s&&rankOf(c)===f.r+1)) return i; } return -1; };
-  const fans=S.fans.map(f=>f.slice());
-  for(let a=0;a<fans.length;a++){ const f=fans[a]; if(f.length){ const i=toFound(f[f.length-1]); if(i>=0) return [{fi:a,t:{k:'f',i},card:f[f.length-1]}]; } }
-  const kings=!!S.rules.kings;
-  const q=[{fans,path:[]}], seen=new Set([fans.map(f=>f.join(',')).join('|')]); let nodes=0;
-  for(let h=0;h<q.length;h++){
-    const {fans:st,path}=q[h]; if(path.length>=maxDepth) continue;
-    for(let a=0;a<st.length;a++){ const fa=st[a]; if(!fa.length) continue; const c=fa[fa.length-1];
-      for(let b=0;b<st.length;b++){ if(b===a) continue; const fb=st[b];
-        let ok;
-        if(fb.length){ const t=fb[fb.length-1]; ok=suitOf(t)===suitOf(c)&&rankOf(t)===rankOf(c)+1; }
-        else ok=kings&&rankOf(c)===13&&fa.length>1;
-        if(!ok) continue;
-        if(++nodes>40000) return undefined;   // gave up: unknown, not 'no route'
-        const mv={fi:a,t:{k:'t',i:b},card:c,over:fb.length?fb[fb.length-1]:null};
-        const ns=st.slice(); ns[a]=fa.slice(0,-1); ns[b]=fb.concat(c);
-        const np=path.concat(mv);
-        if(ns[a].length){ const e=ns[a][ns[a].length-1], fi=toFound(e); if(fi>=0) return np.concat({fi:a,t:{k:'f',i:fi},card:e}); }
-        const key=ns.map(f=>f.join(',')).join('|'); if(seen.has(key)) continue; seen.add(key); q.push({fans:ns,path:np});
-      } }
+  const fans0=S.fans.map(f=>f.slice()), n=fans0.length;
+  for(let a=0;a<n;a++){ const f=fans0[a]; if(f.length){ const i=toFound(f[f.length-1]); if(i>=0) return [{fi:a,t:{k:'f',i},card:f[f.length-1]}]; } }
+  const kings=!!S.rules.kings||!!opts.kingStack;
+  // the cards the foundations are waiting for
+  const want=[], used=new Set();
+  S.found.forEach(p=>{ if(p.length){ used.add(suitOf(p[0])); const t=p[p.length-1]; if(rankOf(t)<13) want.push(t+1); } });
+  if(S.found.some(p=>!p.length)) for(let su=0;su<4;su++) if(!used.has(su)) want.push(su*13);
+  let best=null, gaveUp=false; const t0=Date.now();   // also gives up after 40 ms on a slow device: 'unknown', never a false 'no route'
+  for(const X of want){
+    // A card that receives a child can never move again, so where it sits matters. Try the plain forced plan first,
+    // then variants in which chosen cards are first relocated onto their own partners.
+    const todo=[new Set()], seen=new Set(['']); let runs=0;
+    while(todo.length&&runs<300){
+      if(Date.now()-t0>40){ gaveUp=true; break; }
+      const reloc=todo.shift(), enc=[]; runs++;
+      const r=solve(X,reloc,enc);
+      if(Array.isArray(r)){ if(!best||r.length<best.length) best=r; if(r.length<=2) break; }
+      if(r===undefined) gaveUp=true;
+      for(const T of enc){ const ns=new Set(reloc); ns.add(T); const key=[...ns].sort((p,q)=>p-q).join(','); if(!seen.has(key)){ seen.add(key); todo.push(ns); } }
+    }
+    if(runs>=300&&todo.length) gaveUp=true;
   }
-  return null;
+  return best||(gaveUp?undefined:null);
+
+  function solve(X,reloc,enc){
+    const st=fans0.map(f=>f.slice()), path=[], busy=new Set(); let work=0, over=false;
+    const fanOf=c=>{ for(let i=0;i<n;i++) if(st[i].includes(c)) return i; return -1; };
+    const emptyFan=ex=>{ for(let i=0;i<n;i++) if(i!==ex&&!st[i].length) return i; return -1; };
+    const mv=(a,b)=>{
+      const c=st[a].pop(); const under=st[b].length?st[b][st[b].length-1]:null; st[b].push(c);
+      path.push({fi:a,t:{k:'t',i:b},card:c,over:under});
+      if(st[a].length){ const e=st[a][st[a].length-1], fi=toFound(e); if(fi>=0){ path.push({fi:a,t:{k:'f',i:fi},card:e}); throw path; } }
+    };
+    const room=(a,depth)=>{            // make an empty fan by clearing the shortest other fan that can be cleared
+      if(depth>1) return -1;
+      const e=emptyFan(a); if(e>=0) return e;
+      const cand=[]; for(let i=0;i<n;i++) if(i!==a&&st[i].length&&st[i].length<=6) cand.push(i);
+      cand.sort((x,y)=>st[x].length-st[y].length);
+      for(const F of cand.slice(0,4)){
+        const save=st.map(f=>f.slice()), pl=path.length; let ok=true;
+        while(st[F].length){ if(!place(st[F][st[F].length-1],F,depth+1)){ ok=false; break; } }
+        if(ok) return F;
+        for(let i=0;i<n;i++) st[i]=save[i]; path.length=pl;
+      }
+      return -1;
+    };
+    const place=(c,a,depth)=>{          // c is the top card of fan a: move it to its only possible home
+      if(++work>400||path.length>maxMoves){ over=true; return false; }
+      if(rankOf(c)===13){
+        if(!kings||st[a].length<2) return false;
+        const e=room(a,depth); if(e<0||st[a][st[a].length-1]!==c) return false;
+        mv(a,e); return true;
+      }
+      const T=c+1, b=fanOf(T); if(b<0||b===a||busy.has(T)) return false;
+      busy.add(T); let ok=free(T,b,depth); busy.delete(T);
+      if(!ok||st[a][st[a].length-1]!==c) return false;
+      let b2=b;
+      if(rankOf(T)<13){
+        if(reloc.has(T)){ busy.add(T); ok=place(T,b,depth); busy.delete(T); if(!ok) return false; b2=fanOf(T); if(b2<0||b2===a||st[b2][st[b2].length-1]!==T||st[a][st[a].length-1]!==c) return false; }
+        else if(!enc.includes(T)) enc.push(T);
+      }
+      mv(a,b2); return true;
+    };
+    const free=(T,f,depth)=>{ while(st[f][st[f].length-1]!==T){ if(!place(st[f][st[f].length-1],f,depth)) return false; } return true; };
+    try{
+      const a=fanOf(X); if(a<0) return null;
+      free(X,a,0);
+    }catch(e){ if(Array.isArray(e)) return e; throw e; }
+    return over?undefined:null;
+  }
 }
 function planText(plan){
   const parts=plan.map(m=>m.t.k==='f'?`play ${cn(m.card)} to the foundation`:`move ${cn(m.card)} ${m.over!=null?'onto '+cn(m.over):'to the empty fan'}`);
@@ -792,10 +844,10 @@ function hint(){
   hs.level=mode==='full'?3:mode==='card'?1:Math.min(3,hs.level+1);
   const plan=hs.plan;
   if(!plan){
-    const m=allMoves();
-    if(S.redeals>0){ flash([document.querySelector('.ph.redeal')]); if(mode!=='card') tip('No route to a foundation card within 6 moves. A redeal may help.'); return; }
-    if(drawAvailable()){ flash([document.querySelector('.ph.redeal')]); if(mode!=='card') tip('No route to a foundation card. Try the final draw.'); return; }
-    if(m.length){ flash([topEl(m[0].fi),destEl(m[0].t)]); if(mode!=='card') tip('No route to a foundation card within 6 moves. This move is legal, but may not help.'); return; }
+    const m=allMoves(), NR=plan===undefined?'No clear route found':'No route to a foundation card';
+    if(S.redeals>0){ flash([document.querySelector('.ph.redeal')]); if(mode!=='card') tip(NR+'. A redeal may help.'); return; }
+    if(drawAvailable()){ flash([document.querySelector('.ph.redeal')]); if(mode!=='card') tip(NR+'. Try the final draw.'); return; }
+    if(m.length){ flash([topEl(m[0].fi),destEl(m[0].t)]); if(mode!=='card') tip(NR+'. This move is legal, but may not help.'); return; }
     if(mode!=='card') tip('No moves left.'); return;
   }
   const first=plan[0], els=[topEl(first.fi)];

@@ -30,10 +30,10 @@
     display:flex;flex-direction:column;
     padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
-  #bar{display:flex;align-items:center;background:#000;color:#ddd;height:44px;flex:none;font-weight:700;font-size:15px}
-  #menu{flex:1;min-width:0;overflow-x:auto;display:flex;align-items:center;justify-content:center;gap:2px;height:100%;scrollbar-width:none}
+  #bar{position:relative;display:flex;align-items:center;background:#000;color:#ddd;height:44px;flex:none;font-weight:700;font-size:15px}
+  #menu{flex:1;min-width:0;overflow-x:auto;display:flex;align-items:center;justify-content:center;gap:2px;height:100%;scrollbar-width:none;padding:0 var(--iw,0px)}
   #menu::-webkit-scrollbar{display:none}
-  #info{flex:none;display:flex;gap:14px;padding:0 16px 0 8px;color:#ddd;font-weight:600;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  #info{position:absolute;right:0;top:0;height:100%;align-items:center;display:flex;gap:14px;padding:0 16px 0 8px;color:#ddd;font-weight:600;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
   #bar button{white-space:nowrap;background:none;border:0;color:#fff;font:inherit;padding:0 14px;min-height:44px;min-width:44px;cursor:pointer;-webkit-tap-highlight-color:transparent}
   #bar button:active,#pop button:active{background:rgba(255,255,255,.14)}
   #bar button:disabled{color:#8e8e93}
@@ -610,6 +610,7 @@ function shake(el){
   el.animate([{transform:'translateX(0)'},{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'translateX(0)'}],{duration:180});
 }
 /* ---------- hints ---------- */
+(function(){const b=document.getElementById('info'),m=document.getElementById('menu');function f(){m.style.setProperty('--iw',b.offsetWidth+'px');}f();addEventListener('resize',f);if(window.ResizeObserver)new ResizeObserver(f).observe(b);})();
 let tipT=0, hintT=0, hs={key:'',level:0,plan:null};
 const cn=id=>`<b class="${isRed(id)?'tr':''}">${RANKS[rankOf(id)]}${SUITS[suitOf(id)]}</b>`;
 function tip(html,ms){
